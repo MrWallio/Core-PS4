@@ -1,0 +1,2 @@
+# Keep every byte: the tests and signed updates depend on exact line endings
+* -text

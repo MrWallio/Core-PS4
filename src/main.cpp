@@ -1,0 +1,311 @@
+#include "jailbreak.h"
+#include "keyboard.h"
+#include "ps4.h"
+#include "screen.h"
+#include "updater.h"
+
+#include <orbis/Pad.h>
+#include <sstream>
+
+using namespace core;
+
+std::stringstream debugLogStream;  // Used by the OpenOrbis graphics code
+
+namespace {
+
+void show(Scene2D& scene, int& frame) {
+    scene.SubmitFlip(frame);
+    scene.FrameWait(frame);
+    scene.FrameBufferSwap();
+    ++frame;
+}
+
+bool load_game_files(GameFiles& files) {
+    return read_file("/app0/assets/misc/DefaultEngine.ini", files.engine) &&
+           read_file("/app0/assets/misc/DefaultInput.ini", files.input) &&
+           read_file("/app0/assets/misc/PS4Engine.ini", files.ps4_engine) &&
+           read_file("/app0/assets/misc/ChatWidget.uasset", files.widget_asset) &&
+           read_file("/app0/assets/misc/ChatWidget.uexp", files.widget_exp);
+}
+
+// Moves the selection the way the controls are laid out on screen.
+Item move(Item from, bool up, bool down, bool left, bool right) {
+    const int item = static_cast<int>(from);
+    const auto cycle = [&](Item first, int count, bool backwards) {
+        const int start = static_cast<int>(first);
+        return static_cast<Item>(start + (item - start + (backwards ? count - 1 : 1)) % count);
+    };
+    if (from >= Item::backend) return up || down ? cycle(Item::backend, 4, up) : from;
+    const bool top_row = from <= Item::play;
+    if (left || right) return top_row ? cycle(Item::game, 4, left) : cycle(Item::test, 3, left);
+    if (!up && !down) return from;
+    constexpr Item below[] = {Item::test, Item::test, Item::apply, Item::purge};
+    constexpr Item above[] = {Item::game, Item::address, Item::play};
+    return top_row ? below[item] : above[item - static_cast<int>(Item::test)];
+}
+
+}  // namespace
+
+int main() {
+    auto& scene = *new Scene2D(screen_width, screen_height, 4);
+    auto& screen = *new Screen;
+    if (!scene.Init(0xC000000, 2) || !scene.InitFont(&screen.canvas.font, "/app0/assets/fonts/Gontserrat-Regular.ttf", 36)) return 1;
+    int frame = 0;
+    read_file("/app0/assets/misc/logo.rgba", screen.logo);
+    screen.draw_loading();
+    screen.canvas.present(scene);
+    show(scene, frame);
+
+    // Read our own files first: raising permissions moves the app out of the sandbox where /app0 lives.
+    GameFiles game_files;
+    const bool files_ready = load_game_files(game_files);
+
+    int pad = -1, user = -1;
+    OrbisUserServiceInitializeParams user_parameters{};
+    user_parameters.priority = ORBIS_KERNEL_PRIO_FIFO_LOWEST;
+    sceUserServiceInitialize(&user_parameters);
+    if (sceUserServiceGetInitialUser(&user) == 0 && scePadInit() == 0) pad = scePadOpen(user, 0, 0, nullptr);
+
+    Keyboard keyboard;
+    keyboard.load();
+    const bool permitted = raise_permissions();
+    const Jailbreak jailbreak = check_jailbreak();
+    std::vector<Game> games = find_games();
+
+    Settings settings;
+    std::string saved, message = "Choose a host, then press Play.";
+    sceKernelMkdir("/data/core-ps4", 0777);
+    if (read_file(settings_path, saved) && !read_settings(saved, settings)) {
+        message = "settings.ini could not be understood. Using default hosts.";
+    }
+    if (!files_ready) message = "The app's own files are missing. Reinstall Core-PS4.";
+    else if (pad < 0) message = "Controller unavailable.";
+    else if (!permitted) message = "GoldHEN permissions unavailable. Load GoldHEN, then reopen this app.";
+
+    int chosen = choose_game(games, settings.title);
+    bool picking = chosen < 0 && !games.empty();
+    if (picking) message = "Fortnite was not found. Choose the game to patch.";
+    else if (games.empty() && permitted && files_ready && pad >= 0) message = "No installed games were found.";
+
+    View view;
+    view.pick = chosen < 0 ? 0 : static_cast<size_t>(chosen);
+    if (chosen < 0) view.focus = Item::game;
+
+    std::string installed, wanted;
+    const auto read_installed = [&] {
+        installed.clear();
+        if (chosen < 0) return;
+        read_file(pak_path(games[chosen].id).c_str(), installed);
+        // A game the player picked by hand may be Fortnite under another name.
+        if (games[chosen].fortnite.empty()) games[chosen].fortnite = read_fortnite_version(games[chosen]);
+    };
+    read_installed();
+    bool changed = true, confirm_version = false, confirm_launch = false;
+    int redraw = 2;  // Frames left to redraw: there are two screen buffers
+    unsigned int last_buttons = 0;
+    ConnectionTest test;
+
+    // The last game patch update is kept, so it still works without internet.
+    Update update;
+    if (read_file(saved_update, saved)) read_update(saved, update);
+    auto& updater = *new Updater;
+    bool asked = false, saved_package = false;
+    int percent = -1;
+    updater.check();
+    const auto build = [&] {
+        const Host& target = settings.hosts[settings.selected];
+        const bool is_41 = chosen >= 0 && games[chosen].is_tested();
+        std::vector<PakFile> files;
+        if (files_ready) files = is_41 ? patched_files(game_files, target, settings.options) : any_version_files(target, settings.options);
+        add_settings(files, update, chosen < 0 ? "" : games[chosen].fortnite, target);
+        return build_pak(files);
+    };
+
+    for (;;) {
+        Host& host = settings.hosts[settings.selected];
+        OrbisPadData input{};
+        unsigned int pressed = 0;
+        if (pad >= 0 && scePadReadState(pad, &input) == 0 && input.connected) {
+            pressed = input.buttons & ~last_buttons;
+            last_buttons = input.buttons;
+        } else {
+            last_buttons = 0;
+        }
+        std::string typed;
+        const Keyboard::State keys = keyboard.update(typed);
+        if (keys != Keyboard::State::closed) pressed = 0;  // These button presses belong to the keyboard
+        if (keys == Keyboard::State::accepted) {
+            changed = read_address(typed, host);
+            message = changed ? "Address saved. Apply or press Play to use it."
+                              : "That address is not valid. Use the form 192.168.1.2:5595.";
+        }
+        const bool up = pressed & ORBIS_PAD_BUTTON_UP, down = pressed & ORBIS_PAD_BUTTON_DOWN;
+        const bool left = pressed & ORBIS_PAD_BUTTON_LEFT, right = pressed & ORBIS_PAD_BUTTON_RIGHT;
+        const bool confirm = pressed & ORBIS_PAD_BUTTON_CROSS, back = pressed & ORBIS_PAD_BUTTON_CIRCLE;
+
+        // Some actions explain themselves first and go ahead on a second press.
+        const bool confirming = confirm_version, launch_anyway = confirm_launch;
+        if (pressed) {
+            confirm_version = confirm_launch = false;
+            redraw = 2;
+        }
+
+        if (picking) {
+            const size_t count = games.size(), page = games_per_page;
+            size_t& pick = view.pick;
+            if (up || down) pick = (pick + (up ? count - 1 : 1)) % count;
+            if (left || right) pick = left ? (pick < page ? 0 : pick - page) : std::min(pick + page, count - 1);
+            if (confirm) {
+                chosen = static_cast<int>(pick);
+                settings.title = games[pick].id;
+                read_installed();
+                message = "Game selected. Choose a host, then press Play.";
+                view.focus = Item::host;
+                picking = false;
+                changed = true;
+            } else if (back && chosen >= 0) {
+                picking = false;
+            }
+        } else if (!view.edit.empty()) {
+            std::string& edit = view.edit;
+            size_t& cursor = view.cursor;
+            if (left || right) {
+                do cursor = (cursor + (right ? 1 : edit.size() - 1)) % edit.size();
+                while (edit[cursor] == '.' || edit[cursor] == ':');
+            }
+            if (up || down) edit[cursor] = static_cast<char>('0' + (edit[cursor] - '0' + (up ? 1 : 9)) % 10);
+            if (back) {
+                edit.clear();
+            } else if (confirm && finish_edit(edit, host)) {
+                edit.clear();
+                changed = true;
+                message = "Address saved. Apply or press Play to use it.";
+            } else if (confirm) {
+                message = "Each address part must be 0 to 255, and the port 1 to 65535.";
+            }
+        } else if (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1)) {
+            view.focus = view.extra() ? Item::host : Item::backend;
+        } else if (view.focus == Item::updates && (left || right || confirm)) {
+            if (confirm && !updater.busy()) {
+                asked = true;
+                const bool newer = update.app > app_version + 1;
+                message = newer ? "Downloading Core-PS4 v" + update.app + "..." : "Checking for updates...";
+                if (newer) updater.download(update);
+                else updater.check();
+            }
+        } else if (view.extra() && (left || right || confirm)) {
+            if (view.focus == Item::backend) host.backend = static_cast<Backend>((static_cast<int>(host.backend) + (left ? 2 : 1)) % 3);
+            else if (view.focus == Item::console) settings.options.console = !settings.options.console;
+            else settings.options.skip_psn = !settings.options.skip_psn;
+            changed = true;
+        } else if (!confirm) {
+            view.focus = move(view.focus, up, down, left, right);
+        } else if (view.focus == Item::game) {
+            picking = !games.empty();
+            view.pick = chosen < 0 ? 0 : static_cast<size_t>(chosen);
+        } else if (view.focus == Item::host) {
+            settings.selected = (settings.selected + 1) % settings.hosts.size();
+            changed = true;
+        } else if (view.focus == Item::address) {
+            if (!keyboard.open(user, "Backend IP and port", host.address + ":" + std::to_string(host.port))) {
+                view.edit = edit_text(host);
+                view.cursor = 0;
+            }
+        } else if (view.focus == Item::test) {
+            if (!test.busy()) {
+                message = "Testing " + host.address + ":" + std::to_string(host.port) + "...";
+                test.start(host);
+            }
+        } else if (chosen < 0) {
+            message = "Choose a game first.";
+        } else if (view.focus == Item::purge) {
+            message = remove_patch(games[chosen].id, games).message;
+            read_installed();
+        } else if (!games[chosen].is_tested() && !confirming) {
+            message = games[chosen].fortnite.empty() ? "Could not tell which Fortnite version this is. Press X again to patch it anyway."
+                : "Only 4.1 has been tried so far. Press X again to patch Fortnite " + games[chosen].fortnite + ".";
+            confirm_version = true;
+        } else {  // Apply or Play
+            const std::string& id = games[chosen].id;
+            const Result result = apply_patch(wanted, id);
+            message = result.message;
+            read_installed();
+            if (result.ok && view.focus == Item::play) {
+                if (jailbreak.plugin_loader || launch_anyway) {
+                    message = launch_game(id);
+                    if (!result.updates_blocked) message += " Game updates are not blocked.";
+                } else {
+                    confirm_launch = true;
+                }
+            }
+            if (result.ok && !jailbreak.goldhen && !launch_anyway) {
+                message = "Applied, but GoldHEN is not running. Load it, then open Fortnite.";
+            } else if (result.ok && !jailbreak.plugin_loader && !launch_anyway) {
+                message = "Applied. Turn on Enable Plugins Loader in GoldHEN's Plugins menu, or Fortnite will crash.";
+                if (confirm_launch) message += " Press X to launch.";
+            }
+        }
+        if (changed) {
+            changed = false;
+            redraw = 2;
+            wanted = build();
+            if (!write_file(settings_path, write_settings(settings))) message = "Your choices could not be saved.";
+        }
+        test.take(message);
+        bool ok = false, was_download = false;
+        Update latest;
+        if (updater.take(ok, was_download, latest)) {
+            redraw = 2;
+            if (was_download) {
+                saved_package = ok;
+                message = ok ? "Saved. Close this app, then install it with GoldHEN's Package Installer from /data/pkg."
+                             : "The app update could not be downloaded. Try again.";
+            } else if (!ok) {
+                if (asked) message = "Could not check for updates. Is the PS4 online?";
+            } else {
+                const bool new_pack = latest.pack > update.pack;
+                // Never go back to something older than what we have
+                if (latest.pack >= update.pack && latest.app >= update.app) update = latest;
+                if (new_pack && update.pack == latest.pack) {
+                    const bool ours = !installed.empty() && installed == wanted;
+                    wanted = build();
+                    message = "Game patch update " + std::to_string(update.pack) + " is ready. Apply or press Play to use it.";
+                    if (ours && installed != wanted && apply_patch(wanted, games[chosen].id).ok) {
+                        read_installed();
+                        message = "Game patch update " + std::to_string(update.pack) + " was installed over the old one.";
+                    }
+                } else if (asked) {
+                    message = "You have the latest version.";
+                }
+                if (update.app > app_version + 1) message = "Core-PS4 v" + update.app + " is out. Get it in Extra settings, under Updates.";
+            }
+        }
+        if (updater.percent() != percent) {
+            percent = updater.percent();
+            redraw = 2;
+        }
+        if (view.activity.empty() || view.activity.back() != message) {
+            view.activity.push_back(message);
+            if (view.activity.size() > 4) view.activity.erase(view.activity.begin());
+            redraw = 2;
+        }
+
+        if (redraw > 0) {
+            if (redraw == 2) {
+                view.game = chosen < 0 ? Game{} : games[chosen];
+                view.host = settings.hosts[settings.selected];
+                view.options = settings.options;
+                view.patch = installed.empty() ? Patch::none : installed == wanted ? Patch::current : Patch::outdated;
+                view.jailbreak = jailbreak;
+                const bool newer = update.app > app_version + 1;
+                view.updates = newer ? "Core-PS4 v" + update.app + " is available" : "App " + std::string(app_version) + ", game patch update " + std::to_string(update.pack);
+                view.updates_button = percent >= 0 ? std::to_string(percent) + "%" : newer ? saved_package ? "Saved" : "Download" : "Check now";
+                view.list = picking ? &games : nullptr;
+                screen.draw(view);
+            }
+            screen.canvas.present(scene);
+            --redraw;
+        }
+        show(scene, frame);
+    }
+}
