@@ -1,9 +1,52 @@
-# Core-PS4
+<h1>
+  <img src="https://github.com/user-attachments/assets/28d73a41-1c02-4343-8365-3a19d0771d48" width="50" height="50" align="absmiddle" />
+  &nbsp;Core-PS4
+</h1>
 
-The PS4 port of [Core](https://github.com/PongooDev/CoreV2). It points your own copy of Fortnite at a private Core server, from an
-app on the console.
+**Core-PS4** is a community made app for jailbroken PS4s that connects Fortnite to a private [Core V2](https://github.com/PongooDev/CoreV2) server. It finds the game on your console, points it at your backend and skips the PlayStation sign-in, all from the PS4 itself.
+
+This repository does NOT include Fortnite, a backend or a gameserver. Those are separate projects: [Core V2](https://github.com/PongooDev/CoreV2), [Core-Backend](https://github.com/PongooDev/Core-Backend) and [Core-Launcher](https://github.com/PongooDev/Core-Launcher), which runs both on your PC.
+
+## 🚧 Alpha 🚧
+
+**Core-PS4 is in alpha. It barely functions and is changing a lot.** Expect bugs, crashes and missing features, and expect things to work differently from one version to the next. See [Known problems](#known-problems) before you install it.
+
+> Core-PS4 is an independent community project. It is not affiliated with, endorsed by, or supported by Epic Games or Sony.
+
+**Please refer to the [Contributing](#contributing) section before posting an issue, Thank you!**
+
+[Join the Core Discord](https://discord.gg/auzEaKs7AS) · [Core V2](https://github.com/PongooDev/CoreV2) · [PS4 Fortnite builds](https://github.com/MrWallio/PS4-Fortnite-Builds-Archive) · [Report an issue](https://github.com/MrWallio/Core-PS4/issues)
+
+## 📥[Download](updates)📥
 
 ![Home page](docs/home.png)
+
+## Version support
+
+| Status | Fortnite versions |
+| --- | --- |
+| Full support ✅ | None yet |
+| In development 🚧 | 4.1 |
+| Untested | Every other version |
+
+- **In development** means work on the version has started, but it is not fully working yet. On 4.1, logging in, matchmaking and a full match have worked on a PS4 Pro with v02.00.
+- **Untested** means the app can patch the version, but nobody has tried it.
+
+### Known problems
+
+- v02.01 has not been tested on a PS4 yet. It is meant to fix the stutter, the missing news and mode pictures, and friends and chat, and to block Fortnite's own update download.
+- `cheat` commands do nothing. The game console can be unlocked on 4.1, but the PS4 game drops these commands before they reach the server.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Getting started](#getting-started)
+- [Updates](#updates)
+- [How it works](#how-it-works)
+- [For developers](#for-developers)
+- [Contributing](#contributing)
+- [Credits](#credits)
+- [License](#license)
 
 ## What it does
 
@@ -15,27 +58,20 @@ app on the console.
 - Gets game patch and app updates from this page.
 - Never edits the game's files. **Purge modifications** puts everything back.
 
-## Status
+## Getting started
 
-| | |
-|---|---|
-| Fortnite 4.1 retail | Logging in, matchmaking and a full match worked on a PS4 Pro with v02.00 |
-| New in v02.01 | Fixes for stutter, news, mode pictures and chat, the update block and online updates. **Not tested on a PS4 yet** |
-| Other versions | The app can patch them, but none has been tested |
+### Requirements
+- A jailbroken PS4 running **GoldHEN**, with its `afr.prx` plugin (see [JAILBREAKS.md](JAILBREAKS.md))
+- A PS4 build of Fortnite, installed on the console. Builds are available in the [PS4 Fortnite Builds Archive](https://github.com/MrWallio/PS4-Fortnite-Builds-Archive); get **4.1** (PS4 v1.59), the only version tested so far
+- A PC running [Core-Launcher](https://github.com/PongooDev/Core-Launcher), or your own Core V2 server and backend, that the PS4 can reach
 
-## What you need
-
-- A jailbroken PS4 running **GoldHEN**, with its `afr.prx` plugin. See [JAILBREAKS.md](JAILBREAKS.md).
-- Your own copy of Fortnite. This project does not provide one.
-- A PC running a [Core](https://github.com/PongooDev/CoreV2) server that the PS4 can reach.
-
-## Install
-
+### Setup
 1. Download the newest `Core-PS4` package from the [`updates`](updates) folder.
 2. Install it with GoldHEN's Package Installer.
 3. In GoldHEN's **Plugins** menu, turn on **Enable Plugins Loader**. Without it Fortnite runs unpatched and crashes.
-4. Open Core-PS4, set your PC's address and backend port, and choose **Test connection**.
-5. Press **Play**.
+4. On your PC, turn on remote access in the backend's admin panel: **Friends** → **Turn on remote access**. Until you do, Core-Backend only accepts connections from the PC itself.
+5. Open Core-PS4, set your PC's address and backend port (`5595` for Core), and choose **Test connection**.
+6. Press **Play**.
 
 ![Extra settings](docs/extra-settings.png)
 
@@ -44,12 +80,14 @@ app on the console.
 The app checks this page each time it opens.
 
 - **Game patch:** new Fortnite settings. If our patch is installed, the new one replaces it at once.
-- **App:** choose Download under Extra settings. Then close the app and install the package from `/data/pkg` with GoldHEN's
-  Package Installer.
+- **App:** choose Download under Extra settings. Then close the app and install the package from `/data/pkg` with GoldHEN's Package Installer.
 
 Updates are signed, and the app refuses any that are not from us.
 
 ## How it works
+
+<details>
+<summary>What the app changes, step by step</summary>
 
 1. The app finds Fortnite from the installed games' details. Any title ID works, and you can pick a game yourself.
    It reads the Fortnite version from the update list inside the installed package. Versions before 1.11 are not named there.
@@ -63,11 +101,12 @@ Updates are signed, and the app refuses any that are not from us.
 5. It turns on GoldHEN's plugin loader and AFR for that title ID, keeping `.core-backup` copies.
 6. It checks whether GoldHEN and its plugin loader are really running, and says what to turn on if not.
 
-GoldHEN is required. See [JAILBREAKS.md](JAILBREAKS.md) for setup and for other jailbreaks.
+</details>
 
 ## For developers
 
-### Files
+<details>
+<summary>Every source file</summary>
 
 | File | Purpose |
 |---|---|
@@ -87,6 +126,8 @@ GoldHEN is required. See [JAILBREAKS.md](JAILBREAKS.md) for setup and for other 
 | `src/canvas.h` | Rounded shapes, text and the logo |
 | `tests/tests.cpp` | Checks the logic, including a match with two known-good paks, which are not included here |
 | `tests/simulate.py` | Runs the whole app against a pretend PS4 (`tests/fake-ps4`) and saves screenshots |
+
+</details>
 
 ### Building
 
@@ -113,15 +154,39 @@ service that is not in `src/patch.h`, add its name to `later_services`.
 PC and PS4 releases have different build numbers but share a network number, which is what matchmaking compares.
 For 4.1 that is 4047718 on both, seen in a PS4 log and in Core's PC logs.
 
+## Contributing
+
+Contributions are welcome, whether it is code or an issue report.
+
+### Issue reports
+
+Include all of the following in a report if possible:
+
+1. Core-PS4 version
+2. Fortnite version, and whether it is a retail or repackaged copy
+3. PS4 model, firmware and GoldHEN version
+4. Which backend you use and its version
+5. What you did and what happened
+6. Photos or screenshots, including any error code
+
+**Issues that are overly broad or provide too little information to reproduce the problem may be closed until the required details are supplied.**
+
+### Code
+
+1. Keep unrelated fixes in separate pull requests.
+2. Keep your code clean and readable.
+3. Test your code and include the Fortnite versions and PS4 you tested it on.
+
 ## Credits
 
-Made by MrWallio, with the [Core](https://github.com/PongooDev/CoreV2) team.
-Built with [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) and [ps4-libjbc](https://github.com/bucanero/ps4-libjbc).
-Relies on [GoldHEN](https://github.com/GoldHEN/GoldHEN) and its AFR plugin. Uses the Gontserrat font.
+- **MrWallio**: project creator and primary maintainer
+- **PongooDev** and the [Core V2 contributors](https://github.com/PongooDev/CoreV2/graphs/contributors)
+- [GoldHEN](https://github.com/GoldHEN/GoldHEN) and its AFR plugin, which Core-PS4 relies on
+- [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) and [ps4-libjbc](https://github.com/bucanero/ps4-libjbc), used to build it
+- The Gontserrat font
 
-## Licence and notice
+For more help, join the [Core Discord](https://discord.gg/auzEaKs7AS).
 
-The code is under the [GNU GPL 3.0](LICENSE). Fortnite's own files and artwork are not covered by it: the files in `assets/stock`
-and `assets/patched` come from Fortnite 4.1 and belong to Epic Games.
+## License
 
-This is an unofficial, non-commercial fan project. It is not made, approved or supported by Epic Games or Sony.
+Core-PS4 is licensed under the [GNU General Public License v3.0](LICENSE). Fortnite's own files and artwork are not covered by it: the files in `assets/stock` and `assets/patched` come from Fortnite 4.1 and belong to Epic Games.
