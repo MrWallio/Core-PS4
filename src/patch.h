@@ -27,6 +27,7 @@ struct Options {
 struct GameFiles {
     std::string engine, input, ps4_engine;  // Vanilla configuration
     std::string widget_asset, widget_exp;   // ChatWidget that creates the console
+    std::string player_asset, player_exp;   // Athena_PlayerController that lets "cheat" commands through
 };
 
 // The 41 service classes that otherwise call Epic's servers.
@@ -145,7 +146,8 @@ inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& hos
     if (!valid_host(host) || game.engine.empty()) return {};
     std::vector<PakFile> files{{"FortniteGame/Config/DefaultEngine.ini", engine_ini(game.engine, host)}};
     if (options.console) {
-        if (game.input.empty() || game.widget_asset.empty() || game.widget_exp.empty()) return {};
+        if (game.input.empty() || game.widget_asset.empty() || game.widget_exp.empty() ||
+            game.player_asset.empty() || game.player_exp.empty()) return {};
         files.push_back({"FortniteGame/Config/DefaultInput.ini", game.input +
             "\r\n\r\n; PS4 console test: opening key; console object is created by the widget patch.\r\n"
             "[/Script/Engine.InputSettings]\r\n+ConsoleKeys=F8\r\n"});
@@ -157,6 +159,8 @@ inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& hos
     if (options.console) {
         files.push_back({"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uasset", game.widget_asset});
         files.push_back({"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uexp", game.widget_exp});
+        files.push_back({"FortniteGame/Content/Athena/Athena_PlayerController.uasset", game.player_asset});
+        files.push_back({"FortniteGame/Content/Athena/Athena_PlayerController.uexp", game.player_exp});
     }
     return files;
 }

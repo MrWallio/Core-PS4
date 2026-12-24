@@ -25,7 +25,9 @@ bool load_game_files(GameFiles& files) {
            read_file("/app0/assets/misc/DefaultInput.ini", files.input) &&
            read_file("/app0/assets/misc/PS4Engine.ini", files.ps4_engine) &&
            read_file("/app0/assets/misc/ChatWidget.uasset", files.widget_asset) &&
-           read_file("/app0/assets/misc/ChatWidget.uexp", files.widget_exp);
+           read_file("/app0/assets/misc/ChatWidget.uexp", files.widget_exp) &&
+           read_file("/app0/assets/misc/Athena_PlayerController.uasset", files.player_asset) &&
+           read_file("/app0/assets/misc/Athena_PlayerController.uexp", files.player_exp);
 }
 
 // Moves the selection the way the controls are laid out on screen.
@@ -188,8 +190,8 @@ int main() {
         } else if (view.focus == Item::updates && (left || right || confirm)) {
             if (confirm && !updater.busy()) {
                 asked = true;
-                const bool newer = update.app > app_version + 1;
-                message = newer ? "Downloading Core-PS4 v" + update.app + "..." : "Checking for updates...";
+                const bool newer = update.app > app_version;
+                message = newer ? "Downloading Core-PS4 " + shown_version(update.app) + "..." : "Checking for updates...";
                 if (newer) updater.download(update);
                 else updater.check();
             }
@@ -277,7 +279,7 @@ int main() {
                 } else if (asked) {
                     message = "You have the latest version.";
                 }
-                if (update.app > app_version + 1) message = "Core-PS4 v" + update.app + " is out. Get it in Extra settings, under Updates.";
+                if (update.app > app_version) message = "Core-PS4 " + shown_version(update.app) + " is out. Get it in Extra settings, under Updates.";
             }
         }
         if (updater.percent() != percent) {
@@ -297,8 +299,8 @@ int main() {
                 view.options = settings.options;
                 view.patch = installed.empty() ? Patch::none : installed == wanted ? Patch::current : Patch::outdated;
                 view.jailbreak = jailbreak;
-                const bool newer = update.app > app_version + 1;
-                view.updates = newer ? "Core-PS4 v" + update.app + " is available" : "App " + std::string(app_version) + ", game patch update " + std::to_string(update.pack);
+                const bool newer = update.app > app_version;
+                view.updates = newer ? "Core-PS4 " + shown_version(update.app) + " is available" : "App " + shown_version(app_version) + ", game patch update " + std::to_string(update.pack);
                 view.updates_button = percent >= 0 ? std::to_string(percent) + "%" : newer ? saved_package ? "Saved" : "Download" : "Check now";
                 view.list = picking ? &games : nullptr;
                 screen.draw(view);

@@ -1,6 +1,6 @@
 # Makes the files the app downloads: updates/latest.txt and the package. Works in Windows PowerShell 5.1 and PowerShell 7.
 #   ./Publish.ps1 -NewKey                                          Once, before the first build
-#   ./Publish.ps1 -Package C:\out\Core-PS4.pkg -Version 02.02      New app
+#   ./Publish.ps1 -Package C:\out\Core-PS4.pkg -Version 1.02       New app
 #   ./Publish.ps1 -Pack 3                                          New game patch, from updates/settings.txt
 # Then commit the updates folder. Anyone with the key file can send updates to every console, so never share or commit it.
 param([switch] $NewKey, [string] $Package, [string] $Version, [int] $Pack = -1,
@@ -34,10 +34,13 @@ if (Test-Path -LiteralPath $latest) {
     }
 }
 if ($Package) {
-    if ($Version -notmatch '^\d\d\.\d\d$') { throw 'Give -Version in the form 02.02' }
-    if ($values.app -and $Version -lt $values.app) { throw "Version $($values.app) is already published." }
+    if ($Version -notmatch '^\d{1,2}\.\d\d$') { throw 'Give -Version in the form 1.02' }
+    $shown = $Version -replace '^0', ''
+    $Version = $shown.PadLeft(5, '0')
+    # 02.01 was the last release before the numbering restarted at 1.00
+    if ($values.app -and $values.app -ne '02.01' -and $Version -lt $values.app) { throw "Version $($values.app) is already published." }
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Package).Path)
-    [IO.File]::WriteAllBytes((Join-Path $folder "Core-PS4-v$Version.pkg"), $bytes)
+    [IO.File]::WriteAllBytes((Join-Path $folder "Core-PS4-v$shown.pkg"), $bytes)
     $values.app = $Version
     $values.size = $bytes.Length
     $values.sha256 = Hex ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes))
@@ -55,4 +58,4 @@ $signature = Hex $rsa.SignData($utf8.GetBytes($body), 'SHA256')
 [IO.File]::WriteAllText($latest, "signature=$signature`n$body", $utf8)
 # Git must not change line endings, or the signature stops matching.
 [IO.File]::WriteAllText((Join-Path $folder '.gitattributes'), "* -text`n", $utf8)
-"Ready: app v$($values.app), game patch $($values.pack). Commit the updates folder to publish it."
+"Ready: app v$($values.app -replace '^0', ''), game patch $($values.pack). Commit the updates folder to publish it."

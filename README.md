@@ -29,13 +29,14 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 | In development 🚧 | 4.1 |
 | Untested | Every other version |
 
-- **In development** means work on the version has started, but it is not fully working yet. On 4.1, logging in, matchmaking and a full match have worked on a PS4 Pro with v02.00.
+- **In development** means work on the version has started, but it is not fully working yet. On 4.1, logging in, matchmaking and a full match have worked on a PS4 Pro with an earlier build.
 - **Untested** means the app can patch the version, but nobody has tried it.
 
 ### Known problems
 
-- v02.01 has not been tested on a PS4 yet. It is meant to fix the stutter, the missing news and mode pictures, and friends and chat, and to block Fortnite's own update download.
-- `cheat` commands do nothing. The game console can be unlocked on 4.1, but the PS4 game drops these commands before they reach the server.
+- v1.00 has not been tested on a PS4 yet. It is meant to fix the stutter, the missing news and mode pictures, friends and chat, and `cheat` commands, and to block Fortnite's own update download.
+- Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
+- Version numbers restarted at v1.00, which replaces v02.01 and older. The app will not offer it as an update: install it by hand. If the PS4 refuses, delete the old app first.
 
 ## Contents
 
@@ -53,7 +54,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - Finds Fortnite and its version by itself, for retail and repackaged copies. You can also pick the game yourself.
 - Connects Fortnite to your backend: **Core**, **Lawin** or **Neonite**. Four hosts can be saved.
 - Skips the PlayStation sign-in, so you log in with your backend's email and password.
-- Unlocks the game console on 4.1 (F8 on a USB keyboard).
+- Unlocks the game console on 4.1 (F8 on a USB keyboard), including `cheat` commands.
 - Blocks Fortnite's own update download.
 - Gets game patch and app updates from this page.
 - Never edits the game's files. **Purge modifications** puts everything back.
@@ -91,7 +92,7 @@ Updates are signed, and the app refuses any that are not from us.
 
 1. The app finds Fortnite from the installed games' details. Any title ID works, and you can pick a game yourself.
    It reads the Fortnite version from the update list inside the installed package. Versions before 1.11 are not named there.
-2. It builds a small pak. For 4.1 that is the vanilla files in `assets/stock` with your host added, and the patched chat widget.
+2. It builds a small pak. For 4.1 that is the vanilla files in `assets/stock` with your host added, the patched chat widget (opens the console) and the patched player file (lets `cheat` commands through).
    For any other version it is two files, `UserEngine.ini` and `UserGame.ini` in `FortniteGame/Config`. No version ships them, and the game reads
    them last, so it works without that version's own files. 4.1 gets `UserGame.ini` too, for the news.
 3. It saves the pak in GoldHEN's redirect folder (AFR) as if it were `/app0/engine/content/paks/coreps4_9_p.pak`.
@@ -124,6 +125,7 @@ Updates are signed, and the app refuses any that are not from us.
 | `src/main.cpp` | Controller input and what each button does |
 | `src/screen.h` | Page layout and colours, matched to Core Launcher |
 | `src/canvas.h` | Rounded shapes, text and the logo |
+| `tools/add_cheat_manager.py` | Makes the patched player file that lets `cheat` commands through, from Fortnite 4.1's own copy |
 | `tests/tests.cpp` | Checks the logic, including a match with two known-good paks, which are not included here |
 | `tests/simulate.py` | Runs the whole app against a pretend PS4 (`tests/fake-ps4`) and saves screenshots |
 
@@ -139,7 +141,7 @@ See the top of `Build.ps1`.
 ### Publishing an update
 
 1. For a new game patch, put the settings in `updates/settings.txt` and run `./Publish.ps1 -Pack <number>`.
-   For a new app, build it and run `./Publish.ps1 -Package <file> -Version <number>`.
+   For a new app, build it and run `./Publish.ps1 -Package <file> -Version <number>`, for example `-Version 1.01`.
 2. Commit and push the `updates` folder.
 
 `src/updates_online.h` describes the format. `Publish.ps1` needs the maintainers' private key, which is not in this repository.

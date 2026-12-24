@@ -22,16 +22,17 @@ int main(int argc, char** argv) {
     const std::string a = argv[1];
     const GameFiles game{load(a + "/stock/DefaultEngine.ini"), load(a + "/stock/DefaultInput.ini"),
                          load(a + "/stock/PS4Engine.ini"), load(a + "/patched/ChatWidget.uasset"),
-                         load(a + "/patched/ChatWidget.uexp")};
+                         load(a + "/patched/ChatWidget.uexp"), load(a + "/patched/Athena_PlayerController.uasset"),
+                         load(a + "/patched/Athena_PlayerController.uexp")};
     std::string hex;
     for (unsigned char c : sha1("abc")) { char b[3]; std::snprintf(b, 3, "%02x", c); hex += b; }
     check(hex == "a9993e364706816aba3e25717850c26c9cd0d89d", "SHA-1 matches the published test value");
 
-    // The reference paks predate the stutter, chat and news fixes, so those are taken out before comparing.
+    // The reference paks predate the stutter, chat, news and command fixes, so those are taken out before comparing.
     const auto without_fixes = [&](const Host& target) {
         std::vector<PakFile> kept;
         for (PakFile file : patched_files(game, target, {})) {
-            if (file.path == "FortniteGame/Config/UserGame.ini") continue;
+            if (file.path == "FortniteGame/Config/UserGame.ini" || file.path.find("/Athena/") != std::string::npos) continue;
             if (file.path == "FortniteGame/Config/PS4/PS4Engine.ini") {
                 file.data = game.ps4_engine;
                 change_setting(file.data, "[OnlineSubsystemPS4]", "bEnabled=true", "bEnabled=false");
@@ -50,7 +51,7 @@ int main(int argc, char** argv) {
 
     const Host host{"", "10.0.0.2", 80};
     check(patched_files(game, host, {false, false}).size() == 3, "Both options off leaves only the redirect and fixes");
-    check(patched_files(game, host, {true, false}).size() == 6, "Console only");
+    check(patched_files(game, host, {true, false}).size() == 8, "Console only");
     check(patched_files(game, host, {false, true}).size() == 3, "PSN option only");
     const std::string ps4 = ps4_engine_ini(game.ps4_engine, {true, true}), online = ps4_engine_ini(game.ps4_engine, {true, false});
     check(ps4.find("bEnableWebsockets=true") != std::string::npos && ps4.find("bEnableWebsockets=false") == std::string::npos &&
@@ -61,6 +62,9 @@ int main(int argc, char** argv) {
     check(patched_files(game, {"", "10.0.0.256", 80}, {}).empty(), "Bad address builds nothing");
     GameFiles missing = game; missing.widget_exp.clear();
     check(patched_files(missing, host, {}).empty(), "Missing game file builds nothing");
+    missing = game; missing.player_asset.clear();
+    check(patched_files(missing, host, {}).empty(), "Missing player file builds nothing");
+    check(shown_version("01.00") == "v1.00" && shown_version("12.34") == "v12.34", "Version numbers as players see them");
     std::ofstream(std::string(argv[4]) + "/redirect-only.pak", std::ios::binary) << build_pak(patched_files(game, host, {false, false}));
 
     for (const char* bad : {"", "1.2.3", "1.2.3.4.5", "1..2.3", "a.b.c.d", "1.2.3.4 ", "0.0.0.0", "1.2.3.1000"})

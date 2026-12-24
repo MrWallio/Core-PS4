@@ -2,6 +2,7 @@
 // What the app looks like. Colours, corners and layout follow Core Launcher's Theme.xaml and HomePage.xaml,
 // about 1.65 times larger to be readable on a TV.
 
+#include "updates_online.h"
 #include "canvas.h"
 #include "games.h"
 #include "jailbreak.h"
@@ -9,7 +10,7 @@
 
 namespace core {
 
-constexpr const char* app_version = "v02.01";
+constexpr const char* app_version = "01.00";   // The PS4 wants two digits. Players see v1.00
 constexpr int logo_size = 72, games_per_page = 8;
 
 enum class Item { game, host, address, play, test, apply, purge, backend, console, psn, updates };
@@ -99,7 +100,7 @@ private:
         canvas.card(24, 938, 330, 56, 13, card, line);
         dot(46, 959, patch_color(view));
         canvas.text(74, 974, view.patch == Patch::current ? "Patched" : view.patch == Patch::outdated ? "Settings changed" : "Not patched", 22, text);
-        canvas.text(40, 1036, app_version, 22, subtle);
+        canvas.text(40, 1036, shown_version(app_version), 22, subtle);
     }
 
     void draw_heading(const std::string& value) { canvas.text(left, 104, value, 44, theme::text, true); }
@@ -172,7 +173,7 @@ private:
         using namespace theme;
         draw_heading("Extra settings");
         const char* rows[][2] = {{"Backend type", "The server software running on your host"},
-                                 {"Unlock game console", "Opens with F8 on a USB keyboard. Fortnite 4.1 only"},
+                                 {"Unlock game console", "F8 on a USB keyboard, with cheat commands. Fortnite 4.1 only"},
                                  {"Skip PlayStation sign-in", "Goes straight to the email and password login"},
                                  {"Updates", view.updates.c_str()}};
         const bool on[] = {false, view.options.console, view.options.skip_psn};

@@ -3,8 +3,8 @@
 // Fortnite settings that are added to our patch, so most fixes do not need a new app.
 //
 //   signature=<hex>      Covers everything below this line
-//   app=02.02
-//   size=6619136         The package, Core-PS4-v02.02.pkg, next to this file
+//   app=01.02            Shown as v1.02
+//   size=6619136         The package, Core-PS4-v1.02.pkg, next to this file
 //   sha256=<hex>
 //   pack=3
 //   > UserEngine.ini 4.1     Settings for one Fortnite version, or "all". {host} and {port} are filled in.
@@ -22,6 +22,9 @@ namespace core {
 
 constexpr const char* updates_url = "https://raw.githubusercontent.com/MrWallio/Core-PS4/main/updates/";
 
+// "01.02" is shown as "v1.02".
+inline std::string shown_version(const std::string& version) { return "v" + version.substr(version[0] == '0' ? 1 : 0); }
+
 struct ExtraSettings { std::string file, version, text; };
 
 struct Update {
@@ -29,7 +32,7 @@ struct Update {
     uint32_t size = 0;
     int pack = 0;
     std::vector<ExtraSettings> settings;
-    std::string package() const { return "Core-PS4-v" + app + ".pkg"; }
+    std::string package() const { return "Core-PS4-" + shown_version(app) + ".pkg"; }
 };
 
 inline bool read_update(const std::string& text, Update& update, const std::string& key = UPDATE_KEY) {
@@ -64,6 +67,7 @@ inline bool read_update(const std::string& text, Update& update, const std::stri
     }
     const std::string& app = read.app;
     if (app.size() != 5 || app[2] != '.' || app.find_first_not_of("0123456789.") != std::string::npos || read.sha256.size() != 64) return false;
+    if (app == "02.01") read.app = "00.00";   // The last release before the numbering restarted at 1.00
     update = read;
     return true;
 }

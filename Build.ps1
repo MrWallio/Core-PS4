@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string] $Output
 )
 $ErrorActionPreference = 'Stop'
-$version = '02.01'
+$version = '01.00'  # Shown as v1.00. Keep app_version in src/screen.h the same
 $id = 'CORE00001'
 $contentId = "IV0000-${id}_00-COREPS4COMP00001"
 $Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path
@@ -30,7 +30,7 @@ foreach ($folder in @($objects) + @('sce_module', 'sce_sys/about', 'assets/fonts
 $shipped = @('sce_module/libc.prx', 'sce_module/libSceFios2.prx', 'sce_sys/about/right.sprx', 'assets/fonts/Gontserrat-Regular.ttf')
 foreach ($file in $shipped) { Copy-Item -LiteralPath (Join-Path $sample $file) -Destination (Join-Path $stage $file) -Force }
 $ours = @()  # create-gp4 only packages a fixed set of asset folders, so these all go in "misc".
-foreach ($file in 'stock/DefaultEngine.ini', 'stock/DefaultInput.ini', 'stock/PS4Engine.ini', 'patched/ChatWidget.uasset', 'patched/ChatWidget.uexp', 'logo.rgba') {
+foreach ($file in 'stock/DefaultEngine.ini', 'stock/DefaultInput.ini', 'stock/PS4Engine.ini', 'patched/ChatWidget.uasset', 'patched/ChatWidget.uexp', 'patched/Athena_PlayerController.uasset', 'patched/Athena_PlayerController.uexp', 'logo.rgba') {
     $packaged = 'assets/misc/' + (Split-Path -Leaf $file)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "assets/$file") -Destination (Join-Path $stage $packaged) -Force
     $ours += $packaged
