@@ -2,7 +2,7 @@
 #   ./Publish.ps1 -NewKey                                          Once, before the first build
 #   ./Publish.ps1 -Package C:\out\Core-PS4.pkg -Version 1.02       New app
 #   ./Publish.ps1 -Pack 3                                          New game patch, from updates/settings.txt
-# Then commit the updates folder. Anyone with the key file can send updates to every console, so never share or commit it.
+# Then commit and push. GitHub adds a new app to Releases, with the text from docs/releases. Anyone with the key file can send updates to every console, so never share or commit it.
 param([switch] $NewKey, [string] $Package, [string] $Version, [int] $Pack = -1,
       [string] $KeyFile = (Join-Path $HOME 'Core-PS4-signing-key/key.xml'))
 $ErrorActionPreference = 'Stop'
@@ -39,6 +39,7 @@ if ($Package) {
     $Version = $shown.PadLeft(5, '0')
     # 02.01 was the last release before the numbering restarted at 1.00
     if ($values.app -and $values.app -ne '02.01' -and $Version -lt $values.app) { throw "Version $($values.app) is already published." }
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "docs/releases/v$shown.md"))) { throw "Write docs/releases/v$shown.md first. It becomes the text on the Releases page." }
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Package).Path)
     [IO.File]::WriteAllBytes((Join-Path $folder "Core-PS4-v$shown.pkg"), $bytes)
     $values.app = $Version

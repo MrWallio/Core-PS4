@@ -17,7 +17,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 
 [Join the Core Discord](https://discord.gg/auzEaKs7AS) · [Core V2](https://github.com/PongooDev/CoreV2) · [PS4 Fortnite builds](https://github.com/MrWallio/PS4-Fortnite-Builds-Archive) · [Report an issue](https://github.com/MrWallio/Core-PS4/issues)
 
-## 📥[Download](updates)📥
+## 📥[Download](https://github.com/MrWallio/Core-PS4/releases)📥
 
 ![Home page](docs/home.png)
 
@@ -67,7 +67,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - A PC running [Core-Launcher](https://github.com/PongooDev/Core-Launcher), or your own Core V2 server and backend, that the PS4 can reach
 
 ### Setup
-1. Download the newest `Core-PS4` package from the [`updates`](updates) folder.
+1. Download the newest `Core-PS4` package from [Releases](https://github.com/MrWallio/Core-PS4/releases).
 2. Install it with GoldHEN's Package Installer.
 3. In GoldHEN's **Plugins** menu, turn on **Enable Plugins Loader**. Without it Fortnite runs unpatched and crashes.
 4. On your PC, turn on remote access in the backend's admin panel: **Friends** → **Turn on remote access**. Until you do, Core-Backend only accepts connections from the PC itself.
@@ -142,7 +142,8 @@ See the top of `Build.ps1`.
 
 1. For a new game patch, put the settings in `updates/settings.txt` and run `./Publish.ps1 -Pack <number>`.
    For a new app, build it and run `./Publish.ps1 -Package <file> -Version <number>`, for example `-Version 1.01`.
-2. Commit and push the `updates` folder.
+2. For a new app, describe the changes in `docs/releases/v<number>.md`.
+3. Commit and push. GitHub then adds a new app to Releases by itself (`.github/workflows/release.yml`).
 
 `src/updates_online.h` describes the format. `Publish.ps1` needs the maintainers' private key, which is not in this repository.
 If you fork the project, run `./Publish.ps1 -NewKey` and change `updates_url`.

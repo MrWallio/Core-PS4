@@ -1,0 +1,32 @@
+# Puts each new app version on the Releases page. Runs when a signed update is pushed to main.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [updates/latest.txt, .github/workflows/release.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          app=$(sed -n 's/^app=//p' updates/latest.txt)
+          sha=$(sed -n 's/^sha256=//p' updates/latest.txt)
+          [[ $app =~ ^[0-9]{2}\.[0-9]{2}$ ]] || { echo "Bad version: $app"; exit 1; }
+          tag="v${app#0}"
+          package="updates/Core-PS4-$tag.pkg"
+          echo "$sha  $package" | sha256sum --check
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released."
+            exit 0
+          fi
+          { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$sha"; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$package" --target "$GITHUB_SHA" --title "Core-PS4 $tag (alpha)" --notes-file "$RUNNER_TEMP/notes.md"
