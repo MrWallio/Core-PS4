@@ -4,16 +4,18 @@ param(
     [Parameter(Mandatory)][string] $Toolchain,
     [Parameter(Mandatory)][string] $LlvmBin,
     [Parameter(Mandatory)][string] $Libjbc,
-    [Parameter(Mandatory)][string] $Output
+    [Parameter(Mandatory)][string] $Output,
+    [string] $Base  # A folder with every released full package, such as full. Without it, only the full package is built
 )
 $ErrorActionPreference = 'Stop'
-$version = '01.03'  # Shown as v1.03. Keep app_version in src/screen.h the same
-$base = '01.02'     # The same in every package, so an update matches the app it is installed over
+$version = '01.04'  # Shown as v1.04. Keep app_version in src/screen.h the same
+$baseVersion = '01.02'  # The same in every package, so an update matches the app it is installed over
 $id = 'CORE00001'
 $contentId = "IV0000-${id}_00-COREPS4COMP00001"
 $Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path
 $LlvmBin = (Resolve-Path -LiteralPath $LlvmBin).Path
 $Libjbc = (Resolve-Path -LiteralPath $Libjbc).Path
+if ($Base) { $Base = (Resolve-Path -LiteralPath $Base).Path }
 $sample = Join-Path $Toolchain 'samples/system'
 $common = Join-Path $Toolchain 'samples/_common'
 $tools = Join-Path $Toolchain 'bin/windows'
@@ -66,18 +68,22 @@ try {
     $sfo = 'sce_sys/param.sfo'
     Step "$tools/PkgTool.Core.exe" @('sfo_new', $sfo)
     foreach ($entry in @(
-        @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', $version), @('ATTRIBUTE', 'Integer', '4', '0'),
-        @('CATEGORY', 'Utf8', '4', 'gd'), @('CONTENT_ID', 'Utf8', '48', $contentId), @('DOWNLOAD_DATA_SIZE', 'Integer', '4', '0'),
+        @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', $version), @('ATTRIBUTE', 'Integer', '4', '2'),  # 2: X confirms on the PS4's own keyboard. With 0, Circle does
+        @('CATEGORY', 'Utf8', '4', 'gd'), @('FORMAT', 'Utf8', '4', 'obs'), @('CONTENT_ID', 'Utf8', '48', $contentId), @('DOWNLOAD_DATA_SIZE', 'Integer', '4', '0'),
         @('SYSTEM_VER', 'Integer', '4', '0'), @('TITLE', 'Utf8', '128', 'Core-PS4'), @('TITLE_ID', 'Utf8', '12', $id),
-        @('VERSION', 'Utf8', '8', $base))) {
+        @('VERSION', 'Utf8', '8', $baseVersion))) {
         Step "$tools/PkgTool.Core.exe" @('sfo_setentry', $sfo, $entry[0], '--type', $entry[1], '--maxsize', $entry[2], '--value', $entry[3])
     }
     $files = (@('eboot.bin', $sfo, 'sce_sys/icon0.png') + $shipped + $ours) -join ' '
     Step "$tools/create-gp4.exe" @('-out', 'app.gp4', "--content-id=$contentId", '--files', $files)
     Step "$tools/PkgTool.Core.exe" @('pkg_build', 'app.gp4', $Output)
-    Step "$tools/PkgTool.Core.exe" @('sfo_setentry', $sfo, 'CATEGORY', '--type', 'Utf8', '--maxsize', '4', '--value', 'gp')
-    Step 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot/tools/UpdatePackage.ps1", '-Tools', $tools, '-Project', "$stage/app.gp4", '-Output', "$Output/Core-PS4-update.pkg")
-    foreach ($package in "$Output/$contentId.pkg", "$Output/Core-PS4-update.pkg") {
+    $built = @("$Output/$contentId.pkg")
+    if ($Base) {
+        $built += "$Output/update/Core-PS4-update.pkg"
+        Step "$tools/PkgTool.Core.exe" @('sfo_setentry', $sfo, 'CATEGORY', '--type', 'Utf8', '--maxsize', '4', '--value', 'gp')
+        Step 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot/tools/UpdatePackage.ps1", '-Tools', $tools, '-Project', "$stage/app.gp4", '-Base', $Base, '-Output', "$Output/update")
+    }
+    foreach ($package in $built) {
         $checks = & "$tools/PkgTool.Core.exe" pkg_validate $package
         if ($LASTEXITCODE -ne 0 -or -not $checks -or ($checks | Where-Object { $_ -notmatch '^\[OK\]' })) { throw "$package is damaged: $checks" }
     }

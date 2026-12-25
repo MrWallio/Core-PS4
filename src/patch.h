@@ -19,11 +19,6 @@ struct Host {
     Backend backend = Backend::core;
 };
 
-struct Options {
-    bool console = true;   // Unlock the game console on F8
-    bool skip_psn = true;  // Go straight to the Epic email and password login
-};
-
 struct GameFiles {
     std::string engine, input, ps4_engine;  // Vanilla configuration
     std::string widget_asset, widget_exp;   // ChatWidget that creates the console
@@ -114,19 +109,18 @@ inline PakFile content_file(const Host& host, const std::string& build = "") {
 // Makes the game write what it does with the news page to its log, which players can send with a bug report.
 constexpr const char* news_log = "\n[Core.Log]\nLogEpicCMS=Verbose\nLogEpicCMSUIFramework=Verbose\nLogImageDownload=Verbose\n";
 
-inline std::string user_engine_ini(const Host& host, const Options& options) {
+inline std::string user_engine_ini(const Host& host) {
     std::string out = "; Core-PS4\n";
     for (const char* service : services) out += service_ini(service, "http", host);
     for (const char* service : later_services) out += service_ini(service, "http", host);
     out += service_ini("StompServiceMcp", "ws", host) + chat_ini(host);  // Notifications, then chat
     out += std::string("[XMPP]\nbEnableWebsockets=true\n\n") + stutter_fix + news_log;
-    if (options.skip_psn) out += "\n[OnlineSubsystemPS4]\nbEnabled=false\n";
-    return out;
+    return out + "\n[OnlineSubsystemPS4]\nbEnabled=false\n";  // Skips the PlayStation sign-in
 }
 
-inline std::vector<PakFile> any_version_files(const Host& host, const Options& options) {
+inline std::vector<PakFile> any_version_files(const Host& host) {
     if (!valid_host(host)) return {};
-    return {{"FortniteGame/Config/UserEngine.ini", user_engine_ini(host, options)}, content_file(host)};
+    return {{"FortniteGame/Config/UserEngine.ini", user_engine_ini(host)}, content_file(host)};
 }
 
 // Changes one setting inside a section. Returns false if it is not there.
@@ -140,34 +134,30 @@ inline bool change_setting(std::string& text, const std::string& section, const 
 }
 
 // Returns an empty string if this is not the file we expect.
-inline std::string ps4_engine_ini(std::string text, const Options& options) {
+inline std::string ps4_engine_ini(std::string text) {
     // The PS4's own chat method never connects to Core. The other one takes both plain and ws:// addresses.
     if (!change_setting(text, "[XMPP]", "bEnableWebsockets=false", "bEnableWebsockets=true")) return {};
-    if (options.skip_psn && !change_setting(text, "[OnlineSubsystemPS4]", "bEnabled=true", "bEnabled=false")) return {};
+    // Skips the PlayStation sign-in, so the game goes straight to the email and password login.
+    if (!change_setting(text, "[OnlineSubsystemPS4]", "bEnabled=true", "bEnabled=false")) return {};
     return text + "\n\n" + stutter_fix + news_log;
 }
 
-inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& host, const Options& options) {
-    if (!valid_host(host) || game.engine.empty()) return {};
-    std::vector<PakFile> files{{"FortniteGame/Config/DefaultEngine.ini", engine_ini(game.engine, host)}};
-    if (options.console) {
-        if (game.input.empty() || game.widget_asset.empty() || game.widget_exp.empty() ||
-            game.player_asset.empty() || game.player_exp.empty()) return {};
-        files.push_back({"FortniteGame/Config/DefaultInput.ini", game.input +
+inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& host) {
+    const std::string ps4_engine = ps4_engine_ini(game.ps4_engine);
+    if (!valid_host(host) || game.engine.empty() || ps4_engine.empty() || game.input.empty() || game.widget_asset.empty() ||
+        game.widget_exp.empty() || game.player_asset.empty() || game.player_exp.empty()) return {};
+    return {
+        {"FortniteGame/Config/DefaultEngine.ini", engine_ini(game.engine, host)},
+        {"FortniteGame/Config/DefaultInput.ini", game.input +
             "\r\n\r\n; PS4 console test: opening key; console object is created by the widget patch.\r\n"
-            "[/Script/Engine.InputSettings]\r\n+ConsoleKeys=F8\r\n"});
-    }
-    const std::string ps4_engine = ps4_engine_ini(game.ps4_engine, options);
-    if (ps4_engine.empty()) return {};
-    files.push_back({"FortniteGame/Config/PS4/PS4Engine.ini", ps4_engine});
-    files.push_back(content_file(host, "CL-4052178"));
-    if (options.console) {
-        files.push_back({"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uasset", game.widget_asset});
-        files.push_back({"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uexp", game.widget_exp});
-        files.push_back({"FortniteGame/Content/Athena/Athena_PlayerController.uasset", game.player_asset});
-        files.push_back({"FortniteGame/Content/Athena/Athena_PlayerController.uexp", game.player_exp});
-    }
-    return files;
+            "[/Script/Engine.InputSettings]\r\n+ConsoleKeys=F8\r\n"},
+        {"FortniteGame/Config/PS4/PS4Engine.ini", ps4_engine},
+        content_file(host, "CL-4052178"),
+        {"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uasset", game.widget_asset},
+        {"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uexp", game.widget_exp},
+        {"FortniteGame/Content/Athena/Athena_PlayerController.uasset", game.player_asset},
+        {"FortniteGame/Content/Athena/Athena_PlayerController.uexp", game.player_exp},
+    };
 }
 
 }  // namespace core

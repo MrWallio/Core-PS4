@@ -32,15 +32,16 @@ jobs:
           sha=$(sed -n 's/^sha256=//p' updates/latest.txt)
           [[ $app =~ ^[0-9]{2}\.[0-9]{2}$ ]] || { echo "Bad version: $app"; exit 1; }
           tag="v${app#0}"
-          package="updates/Core-PS4-$tag.pkg"
-          echo "$sha  $package" | sha256sum --check
-          files=("$package")
-          update="updates/Core-PS4-$tag-update.pkg"
-          if [ -f "$update" ]; then files+=("$update"); fi
-          { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$sha"
-            if [ -f "$update" ]; then printf 'Update package SHA-256: `%s`\n' "$(sha256sum "$update" | cut -d' ' -f1)"; fi; } > "$RUNNER_TEMP/notes.md"
+          echo "$sha  updates/Core-PS4-$tag.pkg" | sha256sum --check
+          # The app downloads the update itself, from the updates folder. This page has the full app
+          package="full/Core-PS4-$tag.pkg"
+          if [ -f "$package" ]; then
+            { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$(sha256sum "$package" | cut -d' ' -f1)"; } > "$RUNNER_TEMP/notes.md"
+          else
+            cp "docs/releases/$tag.md" "$RUNNER_TEMP/notes.md"
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
             exit 0
           fi
-          gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --title "Core-PS4 $tag (alpha)" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$package" --target "$GITHUB_SHA" --title "Core-PS4 $tag (alpha)" --notes-file "$RUNNER_TEMP/notes.md"

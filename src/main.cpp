@@ -38,7 +38,7 @@ Item move(Item from, bool up, bool down, bool left, bool right) {
         const int start = static_cast<int>(first);
         return static_cast<Item>(start + (item - start + (backwards ? count - 1 : 1)) % count);
     };
-    if (from >= Item::backend) return up || down ? cycle(Item::backend, 4, up) : from;
+    if (from >= Item::backend) return up || down ? cycle(Item::backend, 2, up) : from;
     const bool top_row = from <= Item::play;
     if (left || right) return top_row ? cycle(Item::game, 4, left) : cycle(Item::test, 3, left);
     if (!up && !down) return from;
@@ -130,7 +130,7 @@ int main() {
         const Host& target = settings.hosts[settings.selected];
         const bool is_41 = chosen >= 0 && games[chosen].is_tested();
         std::vector<PakFile> files;
-        if (files_ready) files = is_41 ? patched_files(game_files, target, settings.options) : any_version_files(target, settings.options);
+        if (files_ready) files = is_41 ? patched_files(game_files, target) : any_version_files(target);
         add_settings(files, update, chosen < 0 ? "" : games[chosen].fortnite, target);
         return build_pak(files);
     };
@@ -271,9 +271,7 @@ int main() {
                 else updater.check();
             }
         } else if (view.extra() && (left || right || confirm)) {
-            if (view.focus == Item::backend) host.backend = static_cast<Backend>((static_cast<int>(host.backend) + (left ? 2 : 1)) % 3);
-            else if (view.focus == Item::console) settings.options.console = !settings.options.console;
-            else settings.options.skip_psn = !settings.options.skip_psn;
+            host.backend = static_cast<Backend>((static_cast<int>(host.backend) + (left ? 2 : 1)) % 3);
             changed = true;
         } else if (!confirm) {
             view.focus = move(view.focus, up, down, left, right);
@@ -321,12 +319,10 @@ int main() {
         test.take(message);
         bool ok = false, was_download = false;
         Update latest;
-        if (updater.take(ok, was_download, latest)) {
+        if (updater.take(ok, was_download, latest, message)) {
             redraw = 2;
             if (was_download) {
                 saved_package = ok;
-                message = ok ? "Saved. Delete this app, then install the new one from /data/pkg with GoldHEN's Package Installer."
-                             : "The app update could not be downloaded. Try again.";
             } else if (!ok) {
                 if (asked) message = "Could not check for updates. Is the PS4 online?";
             } else {
@@ -361,7 +357,6 @@ int main() {
             if (redraw == 2) {
                 view.game = chosen < 0 ? Game{} : games[chosen];
                 view.host = settings.hosts[settings.selected];
-                view.options = settings.options;
                 view.hosts = &settings.hosts;
                 view.selected = settings.selected;
                 view.patch = installed.empty() ? Patch::none : installed == wanted ? Patch::current : Patch::outdated;
@@ -369,7 +364,7 @@ int main() {
                 view.loader_on = loader_on;
                 const bool newer = update.app > app_version;
                 view.updates = newer ? "Core-PS4 " + shown_version(update.app) + " is available" : "App " + shown_version(app_version) + ", game patch update " + std::to_string(update.pack);
-                view.updates_button = percent >= 0 ? std::to_string(percent) + "%" : newer ? saved_package ? "Saved" : "Download" : "Check now";
+                view.updates_button = percent >= 0 ? std::to_string(percent) + "%" : newer ? saved_package ? "Try again" : "Update" : "Check now";
                 view.list = picking ? &games : nullptr;
                 screen.draw(view);
             }

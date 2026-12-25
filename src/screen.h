@@ -9,17 +9,16 @@
 
 namespace core {
 
-constexpr const char* app_version = "01.03";   // The PS4 wants two digits. Players see v1.02
+constexpr const char* app_version = "01.04";   // The PS4 wants two digits. Players see v1.02
 constexpr int logo_size = 72, games_per_page = 8, hosts_per_page = 8;
 
-enum class Item { game, host, address, play, test, apply, purge, backend, console, psn, updates, hosts };
+enum class Item { game, host, address, play, test, apply, purge, backend, updates, hosts };
 enum class Patch { none, current, outdated };
 
 struct View {
     Item focus = Item::host;
     Game game;
     Host host;
-    Options options;
     Patch patch = Patch::none;
     bool goldhen = false, loader_on = false;
     std::string updates, updates_button;
@@ -177,24 +176,15 @@ private:
         using namespace theme;
         draw_heading("Extra settings");
         const char* rows[][2] = {{"Backend type", "The server software running on your host"},
-                                 {"Unlock game console", "F8 on a USB keyboard, with cheat commands. Fortnite 4.1 only"},
-                                 {"Skip PlayStation sign-in", "Goes straight to the email and password login"},
                                  {"Updates", view.updates.c_str()}};
-        const bool on[] = {false, view.options.console, view.options.skip_psn};
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 2; ++i) {
             const int top = 140 + i * 135;
             control(left, top, full, 120, 17, card, static_cast<int>(view.focus) == static_cast<int>(Item::backend) + i);
             canvas.text(left + 32, top + 54, rows[i][0], 29, text);
             canvas.text(left + 32, top + 92, rows[i][1], 22, muted);
-            if (i == 3) {
+            if (i == 1) {
                 canvas.card(right - 256, top + 28, 220, 68, 12, field, line);
                 centred(right - 146, top + 71, view.updates_button, 25, text);
-                continue;
-            }
-            if (i > 0) {
-                const int x = right - 116;
-                canvas.card(x, top + 40, 80, 44, 22, on[i] ? blue : field, on[i] ? blue : subtle);
-                canvas.box(x + (on[i] ? 44 : 8), top + 48, 28, 28, 14, on[i] ? white : muted);
                 continue;
             }
             canvas.card(right - 520, top + 28, 484, 68, 12, page, line);

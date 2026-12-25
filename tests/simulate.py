@@ -87,11 +87,19 @@ class Console:
             shot.unlink()
         return done.stdout
 
+START = 0x4000
+def full_app(number):
+    """The start of a full Core-PS4 package, and its content digest"""
+    digest = hashlib.sha256(b'full app %d' % number).digest()
+    return (b'\x7fCNT' + bytes(12) + struct.pack('>III', 1, 0, 0x200)).ljust(0x200, b'\0') + struct.pack('>6IQ', 0x80, 0, 0, 0, 0x400, 0x180, 0).ljust(0x200, b'\0') + bytes(32) + digest + bytes(0x140 + START), digest.hex()
+
 KEY = [int(x, 16) for x in re.findall('[0-9a-f]{512}', (pathlib.Path(__file__).parent / 'test_key.h').read_text())]
-def publish(folder, app, pack, settings='', data=b'new app', forged=False):
+def publish(folder, app, pack, settings='', data=b'new app', forged=False, starts={}):
     """Plays the update page, signed with the test key"""
     folder.mkdir(parents=True, exist_ok=True)
-    body = f'app={app}\nsize={len(data)}\nsha256={hashlib.sha256(data).hexdigest()}\npack={pack}\n{settings}'.encode()
+    bases = ''.join(f'base={base} {hashlib.sha256(start).hexdigest()}\n' for base, start in starts.items())
+    for base, start in starts.items(): (folder / f'Core-PS4-v{app.lstrip("0")}-{base[:8]}.start').write_bytes(start)
+    body = f'app={app}\nsize={len(data)}\nsha256={hashlib.sha256(data).hexdigest()}\n{bases}pack={pack}\n{settings}'.encode()
     block = b'\0\1' + b'\xff' * 202 + b'\0' + bytes.fromhex('3031300d060960864801650304020105000420') + hashlib.sha256(body).digest()
     signature = pow(int.from_bytes(block, 'big'), KEY[1], KEY[0]) ^ forged
     (folder / 'latest.txt').write_bytes(f'signature={signature:0512x}\n'.encode() + body)
@@ -145,9 +153,12 @@ check('LAUNCH' not in ps4.run(LAUNCH + '!', SIM_GOLDHEN='0'), 'Says so when Gold
 ps4 = Console('no-goldhen', [RETAIL]); shutil.rmtree(ps4.root / 'data/GoldHEN'); ps4.run(APPLY + '!')
 check(not (ps4.root / 'data/GoldHEN').exists(), 'Changes nothing if GoldHEN was never installed')
 ps4 = Console('extra', [RETAIL])
-ps4.run('[!R!RDRDR]![RRR]' + APPLY)  # Core > Lawin > Neonite, console off, sign-in check kept, then three more steps
-check(b'backend=neonite' in ps4.get('data/core-ps4/settings.ini') and b'console=0\nskip_psn=0' in ps4.get('data/core-ps4/settings.ini'), 'Extra settings are saved')
-check(b'ServerAddr="ws://192.168.1.2"\nServerPort=80' in ps4.pak('CUSA07022') and b'ChatWidget' not in ps4.pak('CUSA07022'), 'Extra settings reach the patch')
+ps4.run('[!R!RDR]![RRR]' + APPLY)  # Core > Lawin > Neonite, then Updates, which Right leaves alone, then three more steps
+check(b'backend=neonite' in ps4.get('data/core-ps4/settings.ini'), 'Extra settings are saved')
+check(b'ServerAddr="ws://192.168.1.2"\nServerPort=80' in ps4.pak('CUSA07022') and b'ChatWidget' in ps4.pak('CUSA07022'), 'Extra settings reach the patch')
+old = Console('old-settings', [RETAIL]); old.run(APPLY); on = old.pak('CUSA07022')
+old.put('data/core-ps4/settings.ini', old.get('data/core-ps4/settings.ini').replace(b'selected=1', b'selected=1\nconsole=0\nskip_psn=0')); old.run(APPLY)
+check(b'skip_psn' not in on and old.pak('CUSA07022') == on, 'Options turned off in v1.03 are on again')
 
 WAIT = '.' * 40
 OWN = re.search('app_version = "(.{5})"', (pathlib.Path(__file__).parent.parent / 'src/screen.h').read_text(encoding='utf-8'))[1]
@@ -169,19 +180,35 @@ check(ps4.pak('CUSA07022') == second, 'The game patch still applies without inte
 ps4.run(WAIT, SIM_WEB=publish(work / 'old', OWN, 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n'))
 check(ps4.pak('CUSA07022') == second, 'An older game patch is not taken')
 package_data = os.urandom(300000)
-page = publish(web, NEXT, 2, data=package_data)
-ps4.run(WAIT + '[UX' + WAIT + '!', SIM_WEB=page)
-check(ps4.get(f'data/pkg/{NEXT_PKG}') == package_data, 'A new app version is downloaded when asked')
-(ps4.root / f'data/pkg/{NEXT_PKG}').unlink(); (web / NEXT_PKG).write_bytes(package_data[:-1] + b'?')
-ps4.run(WAIT + '[UX' + WAIT + '!', SIM_WEB=page)
-check(not list((ps4.root / 'data/pkg').iterdir()), 'A damaged or swapped app download is deleted')
+APPS = [full_app(n) for n in range(4)]
+STARTS = {digest: os.urandom(START) for _, digest in APPS[:3]}  # The fourth full app is too old for this update
+page = publish(web, NEXT, 2, data=package_data, starts=STARTS)
+GET, FAR = WAIT + '[UX' + WAIT + '!', f'{float(OWN) + 0.07:05.2f}'
+for n, (app, digest) in enumerate(APPS[:3]):
+    ps4.put('user/app/CORE00001/app.pkg', app); out = ps4.run(GET, SIM_WEB=page)
+    check(ps4.get(f'data/pkg/{NEXT_PKG}') == STARTS[digest] + package_data[START:], f'The update is made to fit full app {n}')
+    check(f'INSTALL /user/data/pkg/{NEXT_PKG} PS4GP IV0000-CORE00001_00-COREPS4COMP00001 {len(package_data)}\nSTART 5' in out, f'The PS4 is asked to install it over full app {n}')
+FAR_PKG = f'Core-PS4-v{FAR.lstrip("0")}.pkg'
+check('INSTALL /user/data/pkg/' + FAR_PKG in ps4.run(GET, SIM_WEB=publish(work / 'far', FAR, 2, data=package_data, starts=STARTS)) and ps4.get(f'data/pkg/{FAR_PKG}') == STARTS[APPS[2][1]] + package_data[START:], 'An app several versions behind goes straight to the newest')
+(ps4.root / f'data/pkg/{FAR_PKG}').unlink()
+out = ps4.run(GET, SIM_WEB=page, SIM_INSTALL='0x80990088')
+check('START' not in out and ps4.get(f'data/pkg/{NEXT_PKG}') is not None, 'If the PS4 will not install it, the file is kept for the Package Installer')
+def refused(what):
+    out = ps4.run(GET, SIM_WEB=page); check('INSTALL' not in out and not list((ps4.root / 'data/pkg').iterdir()), what)
+(ps4.root / f'data/pkg/{NEXT_PKG}').unlink()
+for name, content in {'too old': APPS[3][0], 'damaged': b'junk' * 200, 'cut short': APPS[0][0][:0x410]}.items():
+    ps4.put('user/app/CORE00001/app.pkg', content); refused(f'Nothing is downloaded when the full app is {name}')
+ps4.put('user/app/CORE00001/app.pkg', APPS[0][0]); piece = web / f'Core-PS4-v{NEXT.lstrip("0")}-{APPS[0][1][:8]}.start'
+piece.write_bytes(bytes(START)); refused('A swapped start piece is refused')
+piece.unlink(); refused('A missing start piece is refused')
+piece.write_bytes(STARTS[APPS[0][1]]); (web / NEXT_PKG).write_bytes(package_data[:-1] + b'?'); refused('A damaged or swapped app download is deleted')
 ps4 = Console('not-applied', [RETAIL]); ps4.run(WAIT + '[!', SIM_WEB=page)
 check(ps4.pak('CUSA07022') is None, 'An update never patches a game that was not patched')
 
-ps4 = Console('old-numbers', [RETAIL]); ps4.run(WAIT + '[UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', '02.01', 0))
+ps4 = Console('old-numbers', [RETAIL]); ps4.put('user/app/CORE00001/app.pkg', APPS[0][0]); ps4.run(WAIT + '[UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', '02.01', 0))
 check(not (ps4.root / 'data/pkg').exists() or not list((ps4.root / 'data/pkg').iterdir()), 'The old v02.01 is not offered as an update')
-ps4.run(WAIT + '[UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', NEXT, 0, data=package_data))
-check(ps4.get(f'data/pkg/{NEXT_PKG}') == package_data, 'After seeing v02.01, the next version is still offered')
+ps4.run(WAIT + '[UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', NEXT, 0, data=package_data, starts=STARTS))
+check(ps4.get(f'data/pkg/{NEXT_PKG}') == STARTS[APPS[0][1]] + package_data[START:], 'After seeing v02.01, the next version is still offered')
 
 ps4 = Console('already-on', [RETAIL])
 on = PLUGINS.replace(b'[CUSA07022]\r\n' + AFR + b'false', b'[CUSA07022]\r\n' + AFR + b'true')

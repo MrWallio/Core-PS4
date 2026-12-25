@@ -1,6 +1,7 @@
 #pragma once
-// Checks for updates and downloads them on a separate thread, so the menu keeps responding.
+// Checks for updates, downloads them and starts installing them on a separate thread, so the menu keeps responding.
 
+#include "installer.h"
 #include "ps4.h"
 #include "updates_online.h"
 
@@ -89,12 +90,14 @@ public:
     bool busy() const { return running; }
     int percent() const { return downloading ? done_percent.load() : -1; }
 
-    // Gives the result once. For a check, `ok` means `update` is genuine; for a download, that the package is saved.
-    bool take(bool& ok, bool& was_download, Update& update) {
+    // Gives the result once. For a check, `ok` means `update` is genuine; for a download, that the package is saved,
+    // and `message` says what happens next.
+    bool take(bool& ok, bool& was_download, Update& update, std::string& message) {
         if (!finished.exchange(false)) return false;
         ok = success;
         was_download = downloading;
         update = target;
+        if (was_download) message = report;
         downloading = false;
         running = false;
         return true;
@@ -127,29 +130,64 @@ private:
             return text.size() < 1 << 20;
         }) && read_update(text, target) && write_file(saved_update, text);
     }
-    bool get_package() {
-        sceKernelMkdir("/data/pkg", 0777);
-        const std::string path = "/data/pkg/" + target.package(), part = path + ".part";
-        FILE* file = std::fopen(part.c_str(), "wb");
-        if (!file) return false;
+    // The full app the player installed first. Updates sit next to it, so it stays the same however often they update.
+    static std::string installed_base() {
+        for (const char* drive : {"", "/mnt/ext0", "/mnt/ext1"}) {
+            FILE* file = std::fopen((std::string(drive) + "/user/app/CORE00001/app.pkg").c_str(), "rb");
+            if (!file) continue;
+            std::string start(start_size, '\0');
+            start.resize(std::fread(&start[0], 1, start.size(), file));
+            std::fclose(file);
+            return content_digest(start);
+        }
+        return "";
+    }
+    // Downloads one file into place and checks it.
+    bool fetch(const std::string& name, uint32_t size, const std::string& sha256, FILE* file, bool show) {
         Sha256 hash;
         uint32_t received = 0;
-        const bool complete = web.get(updates_url + target.package(), [&](const char* data, size_t size) {
-            if (size > target.size - received || std::fwrite(data, 1, size, file) != size) return false;
-            hash.add(data, size);
-            received += static_cast<uint32_t>(size);
-            done_percent = static_cast<int>(uint64_t(received) * 100 / target.size);
+        const bool complete = std::fseek(file, 0, SEEK_SET) == 0 && web.get(updates_url + name, [&](const char* data, size_t count) {
+            if (count > size - received || std::fwrite(data, 1, count, file) != count) return false;
+            hash.add(data, count);
+            received += static_cast<uint32_t>(count);
+            if (show) done_percent = static_cast<int>(uint64_t(received) * 100 / size);
             return true;
         });
+        return complete && received == size && to_hex(hash.finish()) == sha256;
+    }
+    bool get_package() {
+        const std::string base = installed_base(), start_hash = target.start_hash(base);
+        if (start_hash.empty() || target.size <= start_size) {
+            report = "This update does not fit the version you first installed. Delete this app and install the newest from GitHub. Your hosts are kept.";
+            return false;
+        }
+        sceKernelMkdir("/data/pkg", 0777);
+        const std::string path = "/data/pkg/" + target.package(), part = path + ".part";
+        report = "The app update could not be downloaded. Try again.";
+        FILE* file = std::fopen(part.c_str(), "wb");
+        if (!file) return false;
+        const bool complete = fetch(target.package(), target.size, target.sha256, file, true) &&
+                              fetch(target.start_piece(base), start_size, start_hash, file, false);
         const bool closed = std::fclose(file) == 0;
-        if (complete && closed && received == target.size && to_hex(hash.finish()) == target.sha256 &&
-            sceKernelRename(part.c_str(), path.c_str()) == 0) return true;
-        sceKernelUnlink(part.c_str());
-        return false;
+        if (!complete || !closed || sceKernelRename(part.c_str(), path.c_str()) != 0) {
+            sceKernelUnlink(part.c_str());
+            return false;
+        }
+        int code = 0;
+        if (installer.install(path, "IV0000-CORE00001_00-COREPS4COMP00001", "Core-PS4 " + shown_version(target.app), target.size, code)) {
+            report = "Close Core-PS4 now, so the PS4 can install " + shown_version(target.app) + ". Then open it again.";
+        } else {
+            char text[160];
+            std::snprintf(text, sizeof(text), "Saved, but the PS4 did not start installing it (0x%08X). Close this app and install it from /data/pkg with GoldHEN's Package Installer.", static_cast<unsigned>(code));
+            report = text;
+        }
+        return true;
     }
 
     Web web;
+    Installer installer;
     Update target;
+    std::string report;  // What to tell the player after a download
     bool success = false;
     std::atomic<bool> running{false}, finished{false}, downloading{false};
     std::atomic<int> done_percent{0};

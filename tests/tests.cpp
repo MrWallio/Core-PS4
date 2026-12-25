@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
     // The reference paks predate the stutter, chat, news and command fixes, so those are taken out before comparing.
     const auto without_fixes = [&](const Host& target) {
         std::vector<PakFile> kept;
-        for (PakFile file : patched_files(game, target, {})) {
+        for (PakFile file : patched_files(game, target)) {
             if (file.path == "FortniteGame/Config/UserGame.ini" || file.path.find("/Athena/") != std::string::npos) continue;
             if (file.path == "FortniteGame/Config/PS4/PS4Engine.ini") {
                 file.data = game.ps4_engine;
@@ -52,40 +52,39 @@ int main(int argc, char** argv) {
     check(neonite.find("Domain=\"10.0.0.2:5595\"") != std::string::npos && neonite.find("Xmpp]\nbUseSSL=false\nServerAddr=\"ws://10.0.0.2\"\nServerPort=80\n") != std::string::npos, "Neonite uses 5595 for login and port 80 for chat");
 
     const Host host{"", "10.0.0.2", 80};
-    check(patched_files(game, host, {false, false}).size() == 3, "Both options off leaves only the redirect and fixes");
-    check(patched_files(game, host, {true, false}).size() == 8, "Console only");
-    check(patched_files(game, host, {false, true}).size() == 3, "PSN option only");
-    const std::string ps4 = ps4_engine_ini(game.ps4_engine, {true, true}), online = ps4_engine_ini(game.ps4_engine, {true, false});
+    check(patched_files(game, host).size() == 8, "The patch has all its files");
+    const std::string ps4 = ps4_engine_ini(game.ps4_engine);
     check(ps4.find("bEnableWebsockets=true") != std::string::npos && ps4.find("bEnableWebsockets=false") == std::string::npos &&
           ps4.find("[SystemSettings]\nr.PS4EventBasedFrameEnd=0") != std::string::npos, "Chat and stutter fixes are in the PS4 settings");
     check(ps4.find("[Core.Log]\nLogEpicCMS=Verbose") != std::string::npos, "The news page is written to the game's log");
-    check(ps4.size() == online.size() + 1, "Only the sign-in setting depends on its option");
-    check(ps4_engine_ini("[XMPP]\nx=1\n[Other]\nbEnableWebsockets=false\n", {}).empty(), "An unexpected settings file is refused");
+    const size_t sign_in = ps4.find("[OnlineSubsystemPS4]");
+    check(sign_in != std::string::npos && ps4.find("bEnabled=false", sign_in) < ps4.find("\n[", sign_in), "The PlayStation sign-in is skipped");
+    check(ps4_engine_ini("[XMPP]\nx=1\n[Other]\nbEnableWebsockets=false\n").empty(), "An unexpected settings file is refused");
     check(content_file(host).data.find("Prod=\"http://10.0.0.2:80/content/api/pages/fortnite-game\"") != std::string::npos, "News comes from the host");
     check(content_file(host, "CL-1").data.find("/fortnite-game?build=CL-1\"\n") != std::string::npos, "The news address names the game's version");
     {
-        const auto files = patched_files(game, host, {});
+        const auto files = patched_files(game, host);
         check(std::any_of(files.begin(), files.end(), [](const PakFile& f) { return f.data.find("fortnite-game?build=CL-4052178\"") != std::string::npos; }), "4.1's news address says 4.1");
     }
-    check(patched_files(game, {"", "10.0.0.256", 80}, {}).empty(), "Bad address builds nothing");
+    check(patched_files(game, {"", "10.0.0.256", 80}).empty(), "Bad address builds nothing");
     GameFiles missing = game; missing.widget_exp.clear();
-    check(patched_files(missing, host, {}).empty(), "Missing game file builds nothing");
+    check(patched_files(missing, host).empty(), "Missing game file builds nothing");
     missing = game; missing.player_asset.clear();
-    check(patched_files(missing, host, {}).empty(), "Missing player file builds nothing");
+    check(patched_files(missing, host).empty(), "Missing player file builds nothing");
     check(shown_version("01.00") == "v1.00" && shown_version("12.34") == "v12.34", "Version numbers as players see them");
-    std::ofstream(std::string(argv[4]) + "/redirect-only.pak", std::ios::binary) << build_pak(patched_files(game, host, {false, false}));
 
     for (const char* bad : {"", "1.2.3", "1.2.3.4.5", "1..2.3", "a.b.c.d", "1.2.3.4 ", "0.0.0.0", "1.2.3.1000"})
         check(!valid_address(bad), (std::string("Rejects address '") + bad + "'").c_str());
 
     Settings settings, read;
-    settings.selected = 2; settings.options.console = false; settings.hosts[2] = {"Alex", "10.1.2.3", 3550, Backend::lawin};
+    settings.selected = 2; settings.hosts[2] = {"Alex", "10.1.2.3", 3550, Backend::lawin};
     check(read_settings(write_settings(settings), read) && write_settings(read) == write_settings(settings), "Settings survive save and load");
     for (const char* bad : {"", "junk", "[CorePS4]\nselected=9\n[Host]\nname=A\naddress=1.2.3.4\nport=1\n",
                             "[Host]\nname=A\naddress=1.2.3.4\nport=70000\n", "[Host]\nname=\naddress=1.2.3.4\nport=1\n"}) {
         Settings kept; kept.selected = 3;
         check(!read_settings(bad, kept) && kept.selected == 3, "Rejects unusable settings and keeps the old ones");
     }
+    check(read_settings("[CorePS4]\nselected=1\nconsole=0\nskip_psn=0\n[Host]\nname=A\naddress=1.2.3.4\nport=1\n", read), "Settings from v1.03 still load");
     check(read_settings("[CorePS4]\r\nselected=1\r\n[Host]\r\nname=PC\r\naddress=1.2.3.4\r\nport=5595\r\n", read) && read.hosts[0].name == "PC", "Reads Windows line endings");
 
     check(read_settings("[Host]\nname=A\naddress=1.2.3.4\nport=1\nxmpp=lawin\n", read) && read.hosts[0].backend == Backend::lawin, "Reads settings saved by v02.00");
@@ -160,13 +159,12 @@ int main(int argc, char** argv) {
     const auto in_core = [](const char* version) { return Game{"", "", "", version}.in_core(); };
     check(in_core("4.1") && in_core("7.40.2") && in_core("1.10") && in_core("13.40") && !in_core("4.3") && !in_core("14.00") && !in_core(""), "Knows which versions Core supports");
 
-    const auto universal = any_version_files(host, {true, true});
+    const auto universal = any_version_files(host);
     check(universal.size() == 2 && universal[0].path == "FortniteGame/Config/UserEngine.ini" && universal[1].path == "FortniteGame/Config/UserGame.ini", "Other versions get two settings files");
     const std::string& ini = universal[0].data;
     check(ini.find("StompServiceMcp Prod]\nProtocol=\"ws\"\nDomain=\"10.0.0.2:80\"") != std::string::npos && ini.find("[OnlineSubsystemPS4]\nbEnabled=false") != std::string::npos &&
           ini.find("OnlineStatsMcp Fortnite]") != std::string::npos && ini.find("epicgames") == std::string::npos, "It covers the later services, chat and sign-in");
-    check(any_version_files(host, {true, false})[0].data.find("OnlineSubsystemPS4") == std::string::npos, "The sign-in option still applies");
-    check(build_pak(any_version_files({"", "1.2.3", 80, Backend::core}, {})).empty(), "Bad address builds no patch");
+    check(build_pak(any_version_files({"", "1.2.3", 80, Backend::core})).empty(), "Bad address builds no patch");
     std::string before;
     check(version_edits("", "CUSA07022", blocked_version, before).empty() && before.empty(), "An empty app list is left alone");
     std::string junk = std::string("SQLite format 3\0\x02\0\1\1", 20) + std::string(80, '\0') + "\x05" + std::string(4000, '\xFF');
@@ -182,12 +180,12 @@ int main(int argc, char** argv) {
     Update kept;
     check(!read_update(altered, kept) && kept.pack == 0, "Refuses an update that was changed after signing");
     check(!read_update(signed_text.substr(signed_text.find('\n') + 1), kept) && !read_update("", kept) && !read_update("signature=\napp=09.99\n", kept), "Refuses an unsigned update");
-    std::vector<PakFile> files = patched_files(game, host, {});
+    std::vector<PakFile> files = patched_files(game, host);
     const size_t before_pack = files.size();
     add_settings(files, latest, "4.1", host);
     check(files.size() == before_pack + 1 && files.back().path == "FortniteGame/Config/UserEngine.ini" && files.back().data == "[SystemSettings]\nr.Everyone=1\n", "A fix pack adds its settings file");
     check(std::any_of(files.begin(), files.end(), [](const PakFile& f) { return f.path == "FortniteGame/Config/UserGame.ini" && f.data.find("Address=http://10.0.0.2:80/x") != std::string::npos && f.data.find("EpicContentService") != std::string::npos; }), "It fills in the host and keeps our own settings");
-    std::vector<PakFile> newest = any_version_files(host, {});
+    std::vector<PakFile> newest = any_version_files(host);
     add_settings(newest, latest, "7.40", host);
     check(newest[0].data.find("r.Only740=1") != std::string::npos && newest[1].data.find("Address=") == std::string::npos, "Settings for one version stay with that version");
     std::cout << (failures ? "FAILED\n" : "All passed\n");

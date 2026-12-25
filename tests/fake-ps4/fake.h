@@ -78,7 +78,7 @@ inline int32_t fake_launch(const char* id, const char**, LncAppParam* p) {
 inline int32_t fake_initialize() { return 0; }
 inline int sceKernelLoadStartModule(const char*, size_t, const void*, uint32_t, void*, void*) { return 7; }
 // Web. SIM_WEB is a folder that plays the update page. Without it the PS4 is offline.
-enum OrbisSysModuleInternal : uint32_t { ORBIS_SYSMODULE_INTERNAL_NETCTL = 0x80000009, ORBIS_SYSMODULE_INTERNAL_HTTP = 0x8000000A, ORBIS_SYSMODULE_INTERNAL_SSL = 0x8000000B, ORBIS_SYSMODULE_INTERNAL_NET = 0x8000001C };
+enum OrbisSysModuleInternal : uint32_t { ORBIS_SYSMODULE_INTERNAL_NETCTL = 0x80000009, ORBIS_SYSMODULE_INTERNAL_HTTP = 0x8000000A, ORBIS_SYSMODULE_INTERNAL_SSL = 0x8000000B, ORBIS_SYSMODULE_INTERNAL_NET = 0x8000001C, ORBIS_SYSMODULE_INTERNAL_BGFT = 0x8000002A };
 inline uint32_t sceSysmoduleLoadModuleInternal(OrbisSysModuleInternal) { return 0; }
 inline std::string fake_url;
 inline FILE* fake_page = nullptr;
@@ -91,10 +91,24 @@ inline int fake_status(int, int* code) { *code = fake_page ? 200 : 404; return 0
 inline int fake_read_data(int, void* out, uint32_t size) { return static_cast<int>(std::fread(out, 1, size < 5000 ? size : 5000, fake_page)); }
 inline int fake_done(int) { if (fake_page) std::fclose(fake_page); fake_page = nullptr; return 0; }
 
+// Background installer. SIM_INSTALL is the code it returns.
+typedef int OrbisBgftTaskId;
+struct OrbisBgftInitParams { void* heap; size_t heapSize; };
+enum { ORBIS_BGFT_TASK_OPT_FORCE_UPDATE = 8 };
+struct OrbisBgftDownloadParam { int userId, entitlementType; const char *id, *contentUrl, *contentExUrl, *contentName, *iconPath, *skuId; int option; const char *playgoScenarioId, *releaseDate, *packageType, *packageSubType; uint32_t packageSize; };
+struct OrbisBgftDownloadParamEx { OrbisBgftDownloadParam params; uint32_t slot; };
+inline int fake_add(OrbisBgftDownloadParamEx* p, int* task) {
+    std::printf("INSTALL %s %s %s %u\n", p->params.contentUrl, p->params.packageType, p->params.id, p->params.packageSize);
+    *task = 5;
+    return static_cast<int>(std::strtoul(fake::setting("SIM_INSTALL", "0").c_str(), nullptr, 0));
+}
+inline int fake_begin(int task) { std::printf("START %d\n", task); return 0; }
+
 inline int sceKernelDlsym(int, const char* name, void** out) {
     const struct { const char* name; void* function; } web[] = {
         {"sceHttpCreateRequestWithURL", reinterpret_cast<void*>(fake_request)}, {"sceHttpSendRequest", reinterpret_cast<void*>(fake_send)},
         {"sceHttpGetStatusCode", reinterpret_cast<void*>(fake_status)}, {"sceHttpReadData", reinterpret_cast<void*>(fake_read_data)},
+        {"sceBgftServiceIntDownloadRegisterTaskByStorageEx", reinterpret_cast<void*>(fake_add)}, {"sceBgftServiceIntDownloadStartTask", reinterpret_cast<void*>(fake_begin)},
         {"sceHttpDeleteRequest", reinterpret_cast<void*>(fake_done)}};
     for (const auto& entry : web) if (!std::strcmp(name, entry.name)) { *out = entry.function; return 0; }
     if (!std::strncmp(name, "sceLncUtil", 10)) return static_cast<int>(0x80020003);  // In a side section, as on a real PS4

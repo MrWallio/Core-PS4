@@ -40,7 +40,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - The PS4 itself crashed once while Core-PS4 was closing to start Fortnite, and worked after a restart. The cause is not known yet.
 - If you cancel when the PS4 asks to close Core-PS4, v1.02 says the launch failed. Nothing is wrong: press **Play** again.
 - The lobby news is blank and game modes show a default picture if Core-Backend is older than `main-d4624bf`. Update it, and use v1.03 or newer. The two together have not been tried on a PS4 yet.
-- On the PS4's on-screen keyboard, Circle confirms and X goes back in v1.03. The next version fixes this.
+- On the PS4's on-screen keyboard, Circle confirms and X goes back in v1.03. v1.04 fixes this.
 - Do not use `Core-PS4-v1.03-update.pkg`. The PS4 refuses it. Delete the old app and install `Core-PS4-v1.03.pkg` instead.
 - If limited-time modes such as Infinity Gauntlet are missing, update Core-Backend.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
@@ -90,7 +90,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 The app checks this page each time it opens.
 
 - **Game patch:** new Fortnite settings. If our patch is installed, the new one replaces it at once.
-- **App:** choose Download under Extra settings. Delete the old Core-PS4 app from the PS4's home screen, or the installer says "Package already installed". Then install the package from `/data/pkg` with GoldHEN's Package Installer. Your hosts and settings are kept.
+- **App:** choose **Update** under Extra settings, then close Core-PS4 when it asks, so the PS4 can install it. It goes straight to the newest version, however many you skipped. Your hosts and settings are kept. If the PS4 does not install it, use GoldHEN's Package Installer: the file is in `/data/pkg`.
 
 Updates are signed, and the app refuses any that are not from us.
 
@@ -148,6 +148,7 @@ Use a DNS server that blocks Sony's update servers:
 | `src/games.h` | Finds Fortnite and its version, and lists the versions Core supports |
 | `src/updates.h` | Finds a game's version in the PS4's app list, to undo v1.00's update block |
 | `src/updates_online.h`, `src/updater.h` | Reads signed updates from GitHub and downloads them |
+| `src/installer.h` | Hands an update to the PS4's own background installer |
 | `src/signature.h`, `src/update_key.h` | Checks that an update was signed by us |
 | `plugin/coreps4.cpp`, `src/store_patch.h` | The plugin that shows the V-Bucks packs, and the values it changes |
 | `src/goldhen.h` | Edits GoldHEN's two settings files |
@@ -175,7 +176,7 @@ See the top of `Build.ps1`.
 ### Publishing an update
 
 1. For a new game patch, put the settings in `updates/settings.txt` and run `./Publish.ps1 -Pack <number>`.
-   For a new app, build it and run `./Publish.ps1 -Package <file> -Update <update file> -Version <number>`, for example `-Version 1.02`.
+   For a new app, build it with `-Base full`, so the update fits every full app released so far, and run `./Publish.ps1 -Update <output>/update -Full <full app file> -Version <number>`, for example `-Version 1.02`.
 2. For a new app, describe the changes in `docs/releases/v<number>.md`.
 3. Commit and push. GitHub then adds a new app to Releases by itself (`.github/workflows/release.yml`).
 

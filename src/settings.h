@@ -14,14 +14,11 @@ struct Settings {
     std::vector<Host> hosts{{"Host 1", "192.168.1.2"}, {"Host 2", "192.168.1.3"},
                             {"Host 3", "192.168.1.4"}, {"Host 4", "192.168.1.5"}};
     size_t selected = 0;
-    Options options;
     std::string title;  // Game picked by the player. Empty means find Fortnite automatically
 };
 
 inline std::string write_settings(const Settings& settings) {
-    std::string out = "[CorePS4]\ntitle=" + settings.title + "\nselected=" + std::to_string(settings.selected + 1) +
-                      "\nconsole=" + (settings.options.console ? "1" : "0") +
-                      "\nskip_psn=" + (settings.options.skip_psn ? "1" : "0") + "\n";
+    std::string out = "[CorePS4]\ntitle=" + settings.title + "\nselected=" + std::to_string(settings.selected + 1) + "\n";
     for (const auto& host : settings.hosts) {
         out += "\n[Host]\nname=" + host.name + "\naddress=" + host.address + "\nport=" + std::to_string(host.port) +
                "\nbackend=" + backend_keys[static_cast<int>(host.backend)] + "\n";
@@ -57,17 +54,13 @@ inline bool read_settings(const std::string& text, Settings& settings) {
         const size_t equals = line.find('=');
         if (equals == std::string::npos) return false;
         const std::string key = line.substr(0, equals), value = line.substr(equals + 1);
-        int flag = 0;
         if (read.hosts.empty()) {
             if (key == "title") {
                 if (!value.empty() && !core_poc::valid_ps4_title_id(value.c_str())) return false;
                 read.title = value;
             } else if (key == "selected") {
                 if (!number(value, selected)) return false;
-            } else if (key == "console" || key == "skip_psn") {
-                if (!number(value, flag) || flag > 1) return false;
-                (key == "console" ? read.options.console : read.options.skip_psn) = flag;
-            }
+            }  // Up to v1.03 there were also "console" and "skip_psn". Both are always on now
             continue;
         }
         Host& host = read.hosts.back();
