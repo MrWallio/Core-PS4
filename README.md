@@ -96,10 +96,10 @@ Use a DNS server that blocks Sony's update servers:
 1. On the PS4, open **Settings > Network > Set Up Internet Connection**, choose Wi-Fi or LAN, then **Custom**.
 2. Set DNS Settings to **Manual** and enter:
 
-   | | |
-   | --- | --- |
-   | Primary DNS | `62.210.38.117` |
-   | Secondary DNS | Leave it blank or `0.0.0.0` |
+   <table>
+   <tr><td>Primary DNS</td><td><code>62.210.38.117</code></td></tr>
+   <tr><td>Secondary DNS</td><td>Leave it blank or <code>0.0.0.0</code></td></tr>
+   </table>
 
 3. Keep the automatic or default choice for everything else.
 4. Restart the PS4 and delete any Fortnite update that is already in its Downloads list.
