@@ -29,17 +29,17 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 | In development 🚧 | 4.1 |
 | Untested | Every other version |
 
-- **In development** means work on the version has started, but it is not fully working yet. On 4.1, a PS4 Pro has played full matches without stutter with v1.01, and friends, chat, parties, replays, leaderboards and `cheat` commands work. With v1.02, **Play** starts Fortnite.
+- **In development** means work on the version has started, but it is not fully working yet. On 4.1, a PS4 Pro has played full matches without stutter with v1.01, and friends, chat, parties, replays, leaderboards and `cheat` commands work. With v1.02, **Play** starts Fortnite. With v1.03, V-Bucks packs show in the store and can be bought for free.
 - **Untested** means the app can patch the version, but nobody has tried it.
 
 ### Known problems
 
 - **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install the newest version and open it once to repair this.
 - The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it with a DNS server](#faq).
-- V-Bucks packs do not show in the store with v1.02, because the PS4 refuses to load Core-PS4's plugin. v1.03 should fix this, but it has not been tried on a PS4 yet.
 - Fortnite crashed once on the loading screen after sign-in with v1.02, and worked on the next try. The cause is not known yet. If it keeps happening, choose **Purge modifications** in the app.
+- The PS4 itself crashed once while Core-PS4 was closing to start Fortnite, and worked after a restart. The cause is not known yet.
 - If you cancel when the PS4 asks to close Core-PS4, v1.02 says the launch failed. Nothing is wrong: press **Play** again.
-- The lobby news is blank and game modes show a default picture with v1.02. v1.03 with the newest Core-Backend should fix this, but it has not been tried on a PS4 yet.
+- The lobby news is blank and game modes show a default picture if Core-Backend is older than `main-d4624bf`. Update it, and use v1.03 or newer. The two together have not been tried on a PS4 yet.
 - On the PS4's on-screen keyboard, Circle confirms and X goes back in v1.03. The next version fixes this.
 - Do not use `Core-PS4-v1.03-update.pkg`. The PS4 refuses it. Delete the old app and install `Core-PS4-v1.03.pkg` instead.
 - If limited-time modes such as Infinity Gauntlet are missing, update Core-Backend.
