@@ -29,17 +29,16 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 | In development 🚧 | 4.1 |
 | Untested | Every other version |
 
-- **In development** means work on the version has started, but it is not fully working yet. On 4.1, a PS4 Pro has played full matches without stutter with v1.01, and friends, chat, parties, replays and `cheat` commands work. With v1.02, **Play** starts Fortnite.
+- **In development** means work on the version has started, but it is not fully working yet. On 4.1, a PS4 Pro has played full matches without stutter with v1.01, and friends, chat, parties, replays, leaderboards and `cheat` commands work. With v1.02, **Play** starts Fortnite.
 - **Untested** means the app can patch the version, but nobody has tried it.
 
 ### Known problems
 
 - **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install the newest version and open it once to repair this.
 - The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it with a DNS server](#faq).
-- V-Bucks packs still do not show in the store with v1.02.
+- V-Bucks packs do not show in the store with v1.02, because the PS4 refuses to load Core-PS4's plugin. This is fixed for the next version, but not yet tried on a PS4.
 - Fortnite crashed once on the loading screen after sign-in with v1.02, and worked on the next try. The cause is not known yet. If it keeps happening, choose **Purge modifications** in the app.
 - If you cancel when the PS4 asks to close Core-PS4, the app says the launch failed. Nothing is wrong: press **Play** again.
-- Leaderboards do not work properly yet.
 - The lobby news is blank and game modes show a default picture. The news after sign-in works.
 - If limited-time modes such as Infinity Gauntlet are missing, update Core-Backend.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
