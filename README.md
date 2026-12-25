@@ -40,6 +40,8 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - Fortnite crashed once on the loading screen after sign-in with v1.02, and worked on the next try. The cause is not known yet. If it keeps happening, choose **Purge modifications** in the app.
 - If you cancel when the PS4 asks to close Core-PS4, v1.02 says the launch failed. Nothing is wrong: press **Play** again.
 - The lobby news is blank and game modes show a default picture with v1.02. v1.03 with the newest Core-Backend should fix this, but it has not been tried on a PS4 yet.
+- On the PS4's on-screen keyboard, Circle confirms and X goes back in v1.03. The next version fixes this.
+- Do not use `Core-PS4-v1.03-update.pkg`. The PS4 refuses it. Delete the old app and install `Core-PS4-v1.03.pkg` instead.
 - If limited-time modes such as Infinity Gauntlet are missing, update Core-Backend.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
 - Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. Delete the old app first.
@@ -88,8 +90,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 The app checks this page each time it opens.
 
 - **Game patch:** new Fortnite settings. If our patch is installed, the new one replaces it at once.
-- **App, over the old one (new, not tried on a PS4 yet):** copy `Core-PS4-v1.03-update.pkg` from [Releases](https://github.com/MrWallio/Core-PS4/releases) to `/data/pkg` or a USB drive. Install it with GoldHEN's Package Installer, without deleting the old app. Then open Core-PS4 and press Apply.
-- **App, the usual way:** choose Download under Extra settings. Delete the old Core-PS4 app from the PS4's home screen, or the installer says "Package already installed". Then install the package from `/data/pkg` with GoldHEN's Package Installer. Your hosts and settings are kept.
+- **App:** choose Download under Extra settings. Delete the old Core-PS4 app from the PS4's home screen, or the installer says "Package already installed". Then install the package from `/data/pkg` with GoldHEN's Package Installer. Your hosts and settings are kept.
 
 Updates are signed, and the app refuses any that are not from us.
 
