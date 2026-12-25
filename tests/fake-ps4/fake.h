@@ -1,6 +1,6 @@
 #pragma once
 // Stands in for the PS4 so the real app code can run on Windows. SIM_ROOT is a folder that plays the console's
-// storage. SIM_KEYS is the button script: U D L R X O press a button, [ and ] are L1 and R1, "." waits, "!" saves the screen.
+// storage. SIM_KEYS is the button script: U D L R X O S(quare) T(riangle) P (Options) press a button, [ and ] are L1 and R1, "." waits, "!" saves the screen.
 // SIM_GOLDHEN=0 means GoldHEN is not running. SIM_FIND is when the launch function can be found: before (raising permissions), after or never.
 // SIM_LAUNCH is the code the fake launch service returns. SIM_NET=0 makes the host unreachable.
 
@@ -40,6 +40,11 @@ inline std::vector<std::string> open_folder;
 inline int sceKernelMkdir(const char* p, int) { return CreateDirectoryA(fake::path(p).c_str(), nullptr) ? 0 : -1; }
 inline int sceKernelRmdir(const char* p) { return RemoveDirectoryA(fake::path(p).c_str()) ? 0 : -1; }
 inline int sceKernelUnlink(const char* p) { return DeleteFileA(fake::path(p).c_str()) ? 0 : -1; }
+// Windows files have no permission to run, so the tests look for this line. Like the real one, it fails if the file is missing.
+inline int sceKernelChmod(const char* p, uint32_t mode) {
+    std::printf("CHMOD %s %o\n", p, mode);
+    return GetFileAttributesA(fake::path(p).c_str()) != INVALID_FILE_ATTRIBUTES ? 0 : -1;
+}
 inline int sceKernelRename(const char* a, const char* b) { return MoveFileExA(fake::path(a).c_str(), fake::path(b).c_str(), MOVEFILE_REPLACE_EXISTING) ? 0 : -1; }
 inline int sceKernelOpen(const char* p, int, int) {
     if (!fake::allowed(p) || !std::filesystem::is_directory(fake::path(p))) return -1;
@@ -111,7 +116,7 @@ inline int sceUserServiceInitialize(void*) { return 0; }
 inline int sceUserServiceGetInitialUser(int* u) { *u = 1; return 0; }
 inline int sceUserServiceGetForegroundUser(int32_t* u) { *u = 1; return 0; }
 enum { ORBIS_PAD_BUTTON_UP = 0x10, ORBIS_PAD_BUTTON_RIGHT = 0x20, ORBIS_PAD_BUTTON_DOWN = 0x40, ORBIS_PAD_BUTTON_LEFT = 0x80, ORBIS_PAD_BUTTON_L1 = 0x400, ORBIS_PAD_BUTTON_R1 = 0x800,
-       ORBIS_PAD_BUTTON_CIRCLE = 0x2000, ORBIS_PAD_BUTTON_CROSS = 0x4000 };
+       ORBIS_PAD_BUTTON_CIRCLE = 0x2000, ORBIS_PAD_BUTTON_CROSS = 0x4000, ORBIS_PAD_BUTTON_OPTIONS = 0x8, ORBIS_PAD_BUTTON_TRIANGLE = 0x1000, ORBIS_PAD_BUTTON_SQUARE = 0x8000 };
 struct OrbisPadData { unsigned int buttons; int connected; };
 inline int scePadInit() { return 0; }
 inline int scePadOpen(int, int, int, void*) { return 1; }
@@ -128,6 +133,9 @@ inline int scePadReadState(int, OrbisPadData* d) {
         case '[': d->buttons = ORBIS_PAD_BUTTON_L1; break;
         case ']': d->buttons = ORBIS_PAD_BUTTON_R1; break;
         case 'X': d->buttons = ORBIS_PAD_BUTTON_CROSS; break;
+        case 'S': d->buttons = ORBIS_PAD_BUTTON_SQUARE; break;
+        case 'T': d->buttons = ORBIS_PAD_BUTTON_TRIANGLE; break;
+        case 'P': d->buttons = ORBIS_PAD_BUTTON_OPTIONS; break;
         case 'O': d->buttons = ORBIS_PAD_BUTTON_CIRCLE; break;
     }
     return 0;
@@ -135,7 +143,7 @@ inline int scePadReadState(int, OrbisPadData* d) {
 
 // On-screen keyboard. SIM_TEXT is what the player types; without it they cancel. SIM_KEYBOARD=0 makes it unavailable.
 enum { ORBIS_SYSMODULE_IME_DIALOG = 0x96 };
-enum OrbisImeType { ORBIS_TYPE_TYPE_URL = 2 };
+enum OrbisImeType { ORBIS_TYPE_BASIC_LATIN = 1, ORBIS_TYPE_TYPE_URL = 2 };
 enum OrbisAlign { ORBIS_H_CENTER = 1, ORBIS_V_CENTER = 1 };
 enum { ORBIS_DIALOG_OK = 0, ORBIS_DIALOG_CANCEL = 1, ORBIS_DIALOG_STATUS_RUNNING = 1, ORBIS_DIALOG_STATUS_STOPPED = 2 };
 struct OrbisDialogResult { int endstatus; char reserved[12]; };

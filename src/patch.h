@@ -104,9 +104,11 @@ inline std::string engine_ini(const std::string& vanilla, const Host& host) {
 constexpr const char* stutter_fix = "[SystemSettings]\nr.PS4EventBasedFrameEnd=0\n";
 
 // News and game mode pictures come from an address of their own. No version ships a UserGame.ini either.
-inline PakFile content_file(const Host& host) {
+// The PS4 does not say which version of the game is asking for them, so the address says it. Without it, Core-Backend
+// answers with a page for no particular version, which 4.1 shows as blank news and has no pictures.
+inline PakFile content_file(const Host& host, const std::string& build = "") {
     return {"FortniteGame/Config/UserGame.ini", "; Core-PS4\n[EpicContentService]\nProd=\"http://" + host.address + ":" +
-            std::to_string(host.port) + "/content/api/pages/fortnite-game\"\n!ProdAltDomains=ClearArray\n"};
+            std::to_string(host.port) + "/content/api/pages/fortnite-game" + (build.empty() ? "" : "?build=" + build) + "\"\n!ProdAltDomains=ClearArray\n"};
 }
 
 // Makes the game write what it does with the news page to its log, which players can send with a bug report.
@@ -158,7 +160,7 @@ inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& hos
     const std::string ps4_engine = ps4_engine_ini(game.ps4_engine, options);
     if (ps4_engine.empty()) return {};
     files.push_back({"FortniteGame/Config/PS4/PS4Engine.ini", ps4_engine});
-    files.push_back(content_file(host));
+    files.push_back(content_file(host, "CL-4052178"));
     if (options.console) {
         files.push_back({"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uasset", game.widget_asset});
         files.push_back({"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uexp", game.widget_exp});

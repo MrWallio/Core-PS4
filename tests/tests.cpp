@@ -62,6 +62,11 @@ int main(int argc, char** argv) {
     check(ps4.size() == online.size() + 1, "Only the sign-in setting depends on its option");
     check(ps4_engine_ini("[XMPP]\nx=1\n[Other]\nbEnableWebsockets=false\n", {}).empty(), "An unexpected settings file is refused");
     check(content_file(host).data.find("Prod=\"http://10.0.0.2:80/content/api/pages/fortnite-game\"") != std::string::npos, "News comes from the host");
+    check(content_file(host, "CL-1").data.find("/fortnite-game?build=CL-1\"\n") != std::string::npos, "The news address names the game's version");
+    {
+        const auto files = patched_files(game, host, {});
+        check(std::any_of(files.begin(), files.end(), [](const PakFile& f) { return f.data.find("fortnite-game?build=CL-4052178\"") != std::string::npos; }), "4.1's news address says 4.1");
+    }
     check(patched_files(game, {"", "10.0.0.256", 80}, {}).empty(), "Bad address builds nothing");
     GameFiles missing = game; missing.widget_exp.clear();
     check(patched_files(missing, host, {}).empty(), "Missing game file builds nothing");

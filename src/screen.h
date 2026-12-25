@@ -9,10 +9,10 @@
 
 namespace core {
 
-constexpr const char* app_version = "01.02";   // The PS4 wants two digits. Players see v1.02
-constexpr int logo_size = 72, games_per_page = 8;
+constexpr const char* app_version = "01.03";   // The PS4 wants two digits. Players see v1.02
+constexpr int logo_size = 72, games_per_page = 8, hosts_per_page = 8;
 
-enum class Item { game, host, address, play, test, apply, purge, backend, console, psn, updates };
+enum class Item { game, host, address, play, test, apply, purge, backend, console, psn, updates, hosts };
 enum class Patch { none, current, outdated };
 
 struct View {
@@ -28,7 +28,10 @@ struct View {
     size_t cursor = 0;
     const std::vector<Game>* list = nullptr;  // Set while choosing a game
     size_t pick = 0;
-    bool extra() const { return focus >= Item::backend; }
+    const std::vector<Host>* hosts = nullptr;
+    size_t selected = 0, host_pick = 0;       // One past the last host is "Add a host"
+    bool on_hosts() const { return focus == Item::hosts; }
+    bool extra() const { return focus >= Item::backend && !on_hosts(); }
 };
 
 namespace theme {
@@ -55,9 +58,11 @@ public:
         canvas.fill(theme::page);
         draw_sidebar(view);
         if (view.list) draw_games(view);
+        else if (view.on_hosts()) draw_hosts(view);
         else if (view.extra()) draw_extra(view);
         else draw_home(view);
         canvas.text(left, 1036, view.list ? "Up / Down  Move     Left / Right  Page     X  Choose     Circle  Back"
+            : view.on_hosts() ? "X  Use     Square  Rename     Triangle  Address     Options  Delete     L1 / R1  Switch page"
             : !view.edit.empty() ? "Left / Right  Digit     Up / Down  Change     X  Save     Circle  Cancel"
             : "D-pad  Move     X  Select     L1 / R1  Switch page", 22, theme::muted);
         const std::string credit = "Made by MrWallio";
@@ -86,10 +91,10 @@ private:
         canvas.picture(40, 44, logo_size, 18, logo);
         canvas.text(130, 80, "CORE", 36, text, true);
         canvas.text(130, 110, "PS4", 22, subtle);
-        const char* pages[] = {"Home", "Extra settings"};
-        for (int i = 0; i < 2; ++i) {
+        const char* pages[] = {"Home", "Hosts", "Extra settings"};
+        for (int i = 0; i < 3; ++i) {
             const int top = 172 + i * 70;
-            const bool active = view.extra() == (i == 1);
+            const bool active = i == (view.on_hosts() ? 1 : view.extra() ? 2 : 0);
             if (active) {
                 canvas.box(24, top, 330, 60, 10, field);
                 canvas.box(24, top + 16, 5, 28, 2, blue);
@@ -201,6 +206,33 @@ private:
             }
         }
         draw_activity(view);
+    }
+
+    void draw_hosts(const View& view) {
+        using namespace theme;
+        draw_heading("Hosts");
+        const auto& hosts = *view.hosts;
+        const size_t rows = hosts.size() + 1, first = view.host_pick / hosts_per_page * hosts_per_page;
+        for (size_t i = first; i < std::min(first + hosts_per_page, rows); ++i) {
+            const int top = 140 + static_cast<int>(i - first) * 94;
+            control(left, top, full, 82, 14, card, i == view.host_pick);
+            if (i == hosts.size()) {
+                canvas.text(left + 28, top + 52, hosts.size() < most_hosts ? "+  Add a host" : "The list is full", 27, hosts.size() < most_hosts ? light_blue : muted);
+                continue;
+            }
+            canvas.text(left + 28, top + 52, canvas.fit(hosts[i].name, 27, 560), 27, text);
+            canvas.text(1040, top + 52, hosts[i].address + ":" + std::to_string(hosts[i].port), 25, muted);
+            canvas.text(1450, top + 52, backend_names[static_cast<int>(hosts[i].backend)], 25, muted);
+            if (i == view.selected) {
+                dot(1690, top + 34, green);
+                canvas.text(1716, top + 52, "In use", 25, text);
+            }
+        }
+        if (!view.activity.empty()) canvas.text(left, 940, canvas.fit(view.activity.back(), 25, full - 220), 25, text);
+        if (rows > hosts_per_page) {
+            const std::string pages = "Page " + std::to_string(view.host_pick / hosts_per_page + 1) + " of " + std::to_string((rows - 1) / hosts_per_page + 1);
+            canvas.text(right - canvas.width(pages, 22), 940, pages, 22, muted);
+        }
     }
 
     void draw_games(const View& view) {

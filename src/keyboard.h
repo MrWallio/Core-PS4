@@ -22,12 +22,12 @@ public:
     }
 
     // Returns false if the keyboard could not be shown.
-    bool open(int user, const char* title, const std::string& text) {
+    bool open(int user, const char* title, const std::string& text, bool any_text = false) {
         copy(title, title_text);
         copy(text, typed);
         OrbisImeDialogSetting options{};
         options.userId = static_cast<uint32_t>(user);
-        options.type = ORBIS_TYPE_TYPE_URL;  // Has digits, "." and ":"
+        options.type = any_text ? ORBIS_TYPE_BASIC_LATIN : ORBIS_TYPE_TYPE_URL;  // The second has digits, "." and ":"
         options.maxTextLength = limit;
         // The PS4 expects 16-bit characters here. Our compiler's wchar_t is 32-bit, so these cannot be wchar_t arrays.
         options.inputTextBuffer = reinterpret_cast<wchar_t*>(typed);

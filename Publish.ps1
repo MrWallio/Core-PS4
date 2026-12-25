@@ -1,9 +1,9 @@
-# Makes the files the app downloads: updates/latest.txt and the package. Works in Windows PowerShell 5.1 and PowerShell 7.
+# Makes the files the app downloads: updates/latest.txt and the packages. Works in Windows PowerShell 5.1 and PowerShell 7.
 #   ./Publish.ps1 -NewKey                                          Once, before the first build
-#   ./Publish.ps1 -Package C:\out\Core-PS4.pkg -Version 1.02       New app
+#   ./Publish.ps1 -Package C:\out\Core-PS4.pkg -Update C:\out\Core-PS4-update.pkg -Version 1.02       New app
 #   ./Publish.ps1 -Pack 3                                          New game patch, from updates/settings.txt
 # Then commit and push. GitHub adds a new app to Releases, with the text from docs/releases. Anyone with the key file can send updates to every console, so never share or commit it.
-param([switch] $NewKey, [string] $Package, [string] $Version, [int] $Pack = -1,
+param([switch] $NewKey, [string] $Package, [string] $Update, [string] $Version, [int] $Pack = -1,
       [string] $KeyFile = (Join-Path $HOME 'Core-PS4-signing-key/key.xml'))
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -42,6 +42,7 @@ if ($Package) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "docs/releases/v$shown.md"))) { throw "Write docs/releases/v$shown.md first. It becomes the text on the Releases page." }
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Package).Path)
     [IO.File]::WriteAllBytes((Join-Path $folder "Core-PS4-v$shown.pkg"), $bytes)
+    if ($Update) { Copy-Item -LiteralPath $Update -Destination (Join-Path $folder "Core-PS4-v$shown-update.pkg") -Force }
     $values.app = $Version
     $values.size = $bytes.Length
     $values.sha256 = Hex ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes))

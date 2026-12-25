@@ -8,6 +8,8 @@
 
 namespace core {
 
+constexpr size_t most_hosts = 16;
+
 struct Settings {
     std::vector<Host> hosts{{"Host 1", "192.168.1.2"}, {"Host 2", "192.168.1.3"},
                             {"Host 3", "192.168.1.4"}, {"Host 4", "192.168.1.5"}};
@@ -79,11 +81,43 @@ inline bool read_settings(const std::string& text, Settings& settings) {
             host.backend = static_cast<Backend>(found);
         }
     }
-    if (read.hosts.empty() || read.hosts.size() > 16 || selected < 1 ||
+    if (read.hosts.empty() || read.hosts.size() > most_hosts || selected < 1 ||
         selected > static_cast<int>(read.hosts.size())) return false;
     for (const auto& host : read.hosts) if (host.name.empty() || !valid_host(host)) return false;
     read.selected = selected - 1;
     settings = read;
+    return true;
+}
+
+// Takes a name from the keyboard. Returns false if there is nothing in it.
+inline bool rename_host(std::string name, Host& host) {
+    for (char& c : name) if (static_cast<unsigned char>(c) < ' ') c = ' ';  // A line break would end the setting
+    name.erase(0, name.find_first_not_of(' '));
+    name.resize(std::min<size_t>(name.size(), 32));
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    if (name.empty()) return false;
+    host.name = name;
+    return true;
+}
+
+// Adds a host with the first free "Host 1", "Host 2"... name. Returns false if the list is full.
+inline bool add_host(Settings& settings) {
+    if (settings.hosts.size() >= most_hosts) return false;
+    std::string name;
+    for (int number = 1; name.empty(); ++number) {
+        name = "Host " + std::to_string(number);
+        for (const Host& host : settings.hosts) if (host.name == name) { name.clear(); break; }
+    }
+    settings.hosts.push_back({name, "192.168.1.2"});
+    return true;
+}
+
+// Keeps the chosen host chosen. If that is the one deleted, the first host takes its place. The last host has to stay.
+inline bool delete_host(Settings& settings, size_t index) {
+    if (settings.hosts.size() < 2 || index >= settings.hosts.size()) return false;
+    settings.hosts.erase(settings.hosts.begin() + static_cast<std::ptrdiff_t>(index));
+    if (settings.selected == index) settings.selected = 0;
+    else if (settings.selected > index) --settings.selected;
     return true;
 }
 

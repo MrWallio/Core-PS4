@@ -1,4 +1,4 @@
-# Builds the Core-PS4 package. Works in Windows PowerShell 5.1 and PowerShell 7.
+# Builds the Core-PS4 packages: the full app, and an update that installs over it. Works in Windows PowerShell 5.1 and PowerShell 7.
 #   ./Build.ps1 -Toolchain C:\OpenOrbis\PS4Toolchain -LlvmBin C:\LLVM\bin -Libjbc C:\ps4-libjbc -Output C:\out
 param(
     [Parameter(Mandatory)][string] $Toolchain,
@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][string] $Output
 )
 $ErrorActionPreference = 'Stop'
-$version = '01.02'  # Shown as v1.02. Keep app_version in src/screen.h the same
+$version = '01.03'  # Shown as v1.03. Keep app_version in src/screen.h the same
+$base = '01.02'     # The same in every package, so an update matches the app it is installed over
 $id = 'CORE00001'
 $contentId = "IV0000-${id}_00-COREPS4COMP00001"
 $Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path
@@ -68,11 +69,17 @@ try {
         @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', $version), @('ATTRIBUTE', 'Integer', '4', '0'),
         @('CATEGORY', 'Utf8', '4', 'gd'), @('CONTENT_ID', 'Utf8', '48', $contentId), @('DOWNLOAD_DATA_SIZE', 'Integer', '4', '0'),
         @('SYSTEM_VER', 'Integer', '4', '0'), @('TITLE', 'Utf8', '128', 'Core-PS4'), @('TITLE_ID', 'Utf8', '12', $id),
-        @('VERSION', 'Utf8', '8', $version))) {
+        @('VERSION', 'Utf8', '8', $base))) {
         Step "$tools/PkgTool.Core.exe" @('sfo_setentry', $sfo, $entry[0], '--type', $entry[1], '--maxsize', $entry[2], '--value', $entry[3])
     }
     $files = (@('eboot.bin', $sfo, 'sce_sys/icon0.png') + $shipped + $ours) -join ' '
     Step "$tools/create-gp4.exe" @('-out', 'app.gp4', "--content-id=$contentId", '--files', $files)
     Step "$tools/PkgTool.Core.exe" @('pkg_build', 'app.gp4', $Output)
+    Step "$tools/PkgTool.Core.exe" @('sfo_setentry', $sfo, 'CATEGORY', '--type', 'Utf8', '--maxsize', '4', '--value', 'gp')
+    Step 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot/tools/UpdatePackage.ps1", '-Tools', $tools, '-Project', "$stage/app.gp4", '-Output', "$Output/Core-PS4-update.pkg")
+    foreach ($package in "$Output/$contentId.pkg", "$Output/Core-PS4-update.pkg") {
+        $checks = & "$tools/PkgTool.Core.exe" pkg_validate $package
+        if ($LASTEXITCODE -ne 0 -or -not $checks -or ($checks | Where-Object { $_ -notmatch '^\[OK\]' })) { throw "$package is damaged: $checks" }
+    }
 } finally { Pop-Location }
 Get-ChildItem -LiteralPath $Output -Filter '*.pkg' | Select-Object Name, Length

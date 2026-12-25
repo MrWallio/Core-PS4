@@ -113,7 +113,8 @@ int main() {
         if (games[chosen].fortnite.empty()) games[chosen].fortnite = read_fortnite_version(games[chosen]);
     };
     read_installed();
-    bool changed = true, confirm_version = false;
+    bool changed = true, confirm_version = false, confirm_delete = false, typing_name = false;
+    size_t typing_host = 0;
     int redraw = 2;  // Frames left to redraw: there are two screen buffers
     unsigned int last_buttons = 0;
     ConnectionTest test;
@@ -160,18 +161,20 @@ int main() {
         const Keyboard::State keys = keyboard.update(typed);
         if (keys != Keyboard::State::closed) pressed = 0;  // These button presses belong to the keyboard
         if (keys == Keyboard::State::accepted) {
-            changed = read_address(typed, host);
-            message = changed ? "Address saved. Apply or press Play to use it."
-                              : "That address is not valid. Use the form 192.168.1.2:5595.";
+            Host& edited = settings.hosts[typing_host];
+            changed = typing_name ? rename_host(typed, edited) : read_address(typed, edited);
+            message = typing_name ? changed ? "Name saved." : "A host needs a name."
+                    : !changed ? "That address is not valid. Use the form 192.168.1.2:5595."
+                    : typing_host == settings.selected ? "Address saved. Apply or press Play to use it." : "Address saved.";
         }
         const bool up = pressed & ORBIS_PAD_BUTTON_UP, down = pressed & ORBIS_PAD_BUTTON_DOWN;
         const bool left = pressed & ORBIS_PAD_BUTTON_LEFT, right = pressed & ORBIS_PAD_BUTTON_RIGHT;
         const bool confirm = pressed & ORBIS_PAD_BUTTON_CROSS, back = pressed & ORBIS_PAD_BUTTON_CIRCLE;
 
         // Some actions explain themselves first and go ahead on a second press.
-        const bool confirming = confirm_version;
+        const bool confirming = confirm_version, deleting = confirm_delete;
         if (pressed) {
-            confirm_version = false;
+            confirm_version = confirm_delete = false;
             redraw = 2;
         }
 
@@ -209,7 +212,56 @@ int main() {
                 message = "Each address part must be 0 to 255, and the port 1 to 65535.";
             }
         } else if (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1)) {
-            view.focus = view.extra() ? Item::host : Item::backend;
+            constexpr Item pages[] = {Item::host, Item::hosts, Item::backend};
+            const int page = view.on_hosts() ? 1 : view.extra() ? 2 : 0;
+            view.focus = pages[(page + (pressed & ORBIS_PAD_BUTTON_R1 ? 1 : 2)) % 3];
+            view.host_pick = settings.selected;
+        } else if (view.on_hosts()) {
+            size_t& pick = view.host_pick;
+            const size_t count = settings.hosts.size();
+            const bool on_host = pick < count;
+            const auto type_name = [&] {
+                typing_name = true;
+                typing_host = pick;
+                return keyboard.open(user, "Host name", settings.hosts[pick].name, true);
+            };
+            if (up || down) {
+                pick = (pick + (up ? count : 1)) % (count + 1);
+            } else if (confirm && !on_host) {
+                if (!add_host(settings)) {
+                    message = "The list is full. Delete a host first.";
+                } else {
+                    changed = true;
+                    message = "Host added. Press Triangle to set its address.";
+                    type_name();
+                }
+            } else if (!on_host) {
+                // The other buttons need a host
+            } else if (confirm) {
+                settings.selected = pick;
+                changed = true;
+                message = "Now using " + settings.hosts[pick].name + ". Apply or press Play to use it.";
+            } else if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
+                if (!type_name()) message = "The PS4's keyboard could not be opened.";
+            } else if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) {
+                const Host& target = settings.hosts[pick];
+                typing_name = false;
+                typing_host = pick;
+                if (!keyboard.open(user, "Backend IP and port", target.address + ":" + std::to_string(target.port)))
+                    message = "The PS4's keyboard could not be opened. Choose this host, then change its address on Home.";
+            } else if (pressed & ORBIS_PAD_BUTTON_OPTIONS) {
+                const std::string name = settings.hosts[pick].name;
+                if (count < 2) {
+                    message = "The last host cannot be deleted. Rename it or change its address instead.";
+                } else if (!deleting) {
+                    message = "Press Options again to delete " + name + ".";
+                    confirm_delete = true;
+                } else if (delete_host(settings, pick)) {
+                    changed = true;
+                    pick = std::min(pick, settings.hosts.size() - 1);
+                    message = "Deleted " + name + ".";
+                }
+            }
         } else if (view.focus == Item::updates && (left || right || confirm)) {
             if (confirm && !updater.busy()) {
                 asked = true;
@@ -232,6 +284,8 @@ int main() {
             settings.selected = (settings.selected + 1) % settings.hosts.size();
             changed = true;
         } else if (view.focus == Item::address) {
+            typing_name = false;
+            typing_host = settings.selected;
             if (!keyboard.open(user, "Backend IP and port", host.address + ":" + std::to_string(host.port))) {
                 view.edit = edit_text(host);
                 view.cursor = 0;
@@ -308,6 +362,8 @@ int main() {
                 view.game = chosen < 0 ? Game{} : games[chosen];
                 view.host = settings.hosts[settings.selected];
                 view.options = settings.options;
+                view.hosts = &settings.hosts;
+                view.selected = settings.selected;
                 view.patch = installed.empty() ? Patch::none : installed == wanted ? Patch::current : Patch::outdated;
                 view.goldhen = goldhen;
                 view.loader_on = loader_on;

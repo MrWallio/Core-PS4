@@ -34,9 +34,13 @@ jobs:
           tag="v${app#0}"
           package="updates/Core-PS4-$tag.pkg"
           echo "$sha  $package" | sha256sum --check
-          { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$sha"; } > "$RUNNER_TEMP/notes.md"
+          files=("$package")
+          update="updates/Core-PS4-$tag-update.pkg"
+          if [ -f "$update" ]; then files+=("$update"); fi
+          { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$sha"
+            if [ -f "$update" ]; then printf 'Update package SHA-256: `%s`\n' "$(sha256sum "$update" | cut -d' ' -f1)"; fi; } > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
             exit 0
           fi
-          gh release create "$tag" "$package" --target "$GITHUB_SHA" --title "Core-PS4 $tag (alpha)" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --title "Core-PS4 $tag (alpha)" --notes-file "$RUNNER_TEMP/notes.md"

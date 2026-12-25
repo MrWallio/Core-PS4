@@ -218,6 +218,8 @@ inline Result apply_patch(const std::string& pak, const std::string& plugin, con
     if (!write_file(pak_path(id).c_str(), pak)) return {false, "The patch file could not be saved."};
     if ((!read_file(store_plugin, installed) || installed != plugin) && !write_file(store_plugin, plugin))
         return {false, "Core-PS4's store plugin could not be saved."};
+    // The PS4 only loads a plugin whose file is allowed to run, and new files are not. Done every time, to repair v1.02's.
+    if (sceKernelChmod(store_plugin, 0777) != 0) return {false, "Core-PS4's store plugin could not be allowed to run."};
     if (new_plugins != plugins && (!backup_once(goldhen_plugins, plugins) ||
         (afr_was_off && !write_file(redirector_marker(id).c_str(), "")) || !write_file(goldhen_plugins, new_plugins)))
         return {false, "GoldHEN's plugins.ini could not be updated."};
@@ -288,6 +290,7 @@ inline std::string launch_game(const LaunchService& service, const std::string& 
     options.LaunchAppCheck_flag = LaunchApp_SkipSystemUpdate;
     const int32_t code = service.launch(id.c_str(), nullptr, &options);
     if (code >= 0) return "Starting Fortnite...";
+    if (static_cast<uint32_t>(code) == 0x80940010) return "Applied. Fortnite was not started, because you cancelled.";
     std::snprintf(message, sizeof(message), "Applied, but launch failed (0x%08X). Open Fortnite from Home.", static_cast<unsigned>(code));
     return message;
 }

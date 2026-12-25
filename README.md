@@ -36,10 +36,10 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 
 - **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install the newest version and open it once to repair this.
 - The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it with a DNS server](#faq).
-- V-Bucks packs do not show in the store with v1.02, because the PS4 refuses to load Core-PS4's plugin. This is fixed for the next version, but not yet tried on a PS4.
+- V-Bucks packs do not show in the store with v1.02, because the PS4 refuses to load Core-PS4's plugin. v1.03 should fix this, but it has not been tried on a PS4 yet.
 - Fortnite crashed once on the loading screen after sign-in with v1.02, and worked on the next try. The cause is not known yet. If it keeps happening, choose **Purge modifications** in the app.
-- If you cancel when the PS4 asks to close Core-PS4, the app says the launch failed. Nothing is wrong: press **Play** again.
-- The lobby news is blank and game modes show a default picture. The news after sign-in works.
+- If you cancel when the PS4 asks to close Core-PS4, v1.02 says the launch failed. Nothing is wrong: press **Play** again.
+- The lobby news is blank and game modes show a default picture with v1.02. v1.03 with the newest Core-Backend should fix this, but it has not been tried on a PS4 yet.
 - If limited-time modes such as Infinity Gauntlet are missing, update Core-Backend.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
 - Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. Delete the old app first.
@@ -59,7 +59,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 ## What it does
 
 - Finds Fortnite and its version by itself, for retail and repackaged copies. You can also pick the game yourself.
-- Connects Fortnite to your backend: **Core**, **Lawin** or **Neonite**. Four hosts can be saved.
+- Connects Fortnite to your backend: **Core**, **Lawin** or **Neonite**. Up to 16 hosts can be saved, renamed and deleted on the **Hosts** page .
 - Skips the PlayStation sign-in, so you log in with your backend's email and password.
 - Unlocks the game console on 4.1 (F8 on a USB keyboard), including `cheat` commands.
 - Shows your backend's V-Bucks packs in the 4.1 store and lets you get them for free, as on PC. No real money is involved. Needs the newest Core-Backend.
@@ -88,7 +88,8 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 The app checks this page each time it opens.
 
 - **Game patch:** new Fortnite settings. If our patch is installed, the new one replaces it at once.
-- **App:** choose Download under Extra settings. Delete the old Core-PS4 app from the PS4's home screen, or the installer says "Package already installed". Then install the package from `/data/pkg` with GoldHEN's Package Installer. Your hosts and settings are kept.
+- **App, over the old one (new, not tried on a PS4 yet):** copy `Core-PS4-v1.03-update.pkg` from [Releases](https://github.com/MrWallio/Core-PS4/releases) to `/data/pkg` or a USB drive. Install it with GoldHEN's Package Installer, without deleting the old app. Then open Core-PS4 and press Apply.
+- **App, the usual way:** choose Download under Extra settings. Delete the old Core-PS4 app from the PS4's home screen, or the installer says "Package already installed". Then install the package from `/data/pkg` with GoldHEN's Package Installer. Your hosts and settings are kept.
 
 Updates are signed, and the app refuses any that are not from us.
 
@@ -157,6 +158,7 @@ Use a DNS server that blocks Sony's update servers:
 | `src/screen.h` | Page layout and colours, matched to Core Launcher |
 | `src/canvas.h` | Rounded shapes, text and the logo |
 | `tools/add_cheat_manager.py` | Makes the patched player file that lets `cheat` commands through, from Fortnite 4.1's own copy |
+| `tools/UpdatePackage.ps1` | Makes the package that installs over the old app |
 | `tests/tests.cpp` | Checks the logic, including a match with two known-good paks, which are not included here |
 | `tests/simulate.py` | Runs the whole app against a pretend PS4 (`tests/fake-ps4`) and saves screenshots |
 
@@ -172,7 +174,7 @@ See the top of `Build.ps1`.
 ### Publishing an update
 
 1. For a new game patch, put the settings in `updates/settings.txt` and run `./Publish.ps1 -Pack <number>`.
-   For a new app, build it and run `./Publish.ps1 -Package <file> -Version <number>`, for example `-Version 1.02`.
+   For a new app, build it and run `./Publish.ps1 -Package <file> -Update <update file> -Version <number>`, for example `-Version 1.02`.
 2. For a new app, describe the changes in `docs/releases/v<number>.md`.
 3. Commit and push. GitHub then adds a new app to Releases by itself (`.github/workflows/release.yml`).
 
