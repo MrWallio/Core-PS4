@@ -35,7 +35,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 ### Known problems
 
 - **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install v1.01 and open it once to repair this.
-- The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it in your router](#blocking-fortnites-update).
+- The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it in your router](#faq).
 - Fixes for the stutter, missing news and mode pictures, friends and chat, and `cheat` commands have not been confirmed on a PS4 yet.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
 - Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. If the PS4 refuses, delete the old app first.
@@ -45,6 +45,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - [What it does](#what-it-does)
 - [Getting started](#getting-started)
 - [Updates](#updates)
+- [FAQ](#faq)
 - [How it works](#how-it-works)
 - [For developers](#for-developers)
 - [Contributing](#contributing)
@@ -86,9 +87,11 @@ The app checks this page each time it opens.
 
 Updates are signed, and the app refuses any that are not from us.
 
-### Blocking Fortnite's update
+## FAQ
 
-The PS4 looks for game updates at one address. Block it in your router, under a name like website blocking, parental controls or DNS filtering:
+### Fortnite keeps updating by itself. How do I stop it?
+
+Block this address in your router, under a name like website blocking, parental controls or DNS filtering:
 
 ```
 gs-sec.ww.np.dl.playstation.net
@@ -96,7 +99,8 @@ gs-sec.ww.np.dl.playstation.net
 
 Then restart the PS4 and delete any Fortnite update that is already in its Downloads list.
 
-- This blocks updates for every game on the PS4, not only Fortnite. Remove the block when you want to update another game.
+- This is an address to block, not a DNS server. Do not type it into the PS4's DNS settings.
+- It blocks updates for every game on the PS4, not only Fortnite. Remove the block when you want to update another game.
 - We found this address in the PS4's own software, but have not tested the block yet.
 
 ## How it works
