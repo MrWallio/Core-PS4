@@ -40,7 +40,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - Missing limited-time modes and leaderboards that stay at 0 are fixed in Core-Backend, so update your backend. This is not yet confirmed on a PS4.
 - The lobby news and the pictures for game modes do not show yet.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
-- Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. If the PS4 refuses, delete the old app first.
+- Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. Delete the old app first.
 
 ## Contents
 
@@ -86,7 +86,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 The app checks this page each time it opens.
 
 - **Game patch:** new Fortnite settings. If our patch is installed, the new one replaces it at once.
-- **App:** choose Download under Extra settings. Then close the app and install the package from `/data/pkg` with GoldHEN's Package Installer.
+- **App:** choose Download under Extra settings. Delete the old Core-PS4 app from the PS4's home screen, or the installer says "Package already installed". Then install the package from `/data/pkg` with GoldHEN's Package Installer. Your hosts and settings are kept.
 
 Updates are signed, and the app refuses any that are not from us.
 

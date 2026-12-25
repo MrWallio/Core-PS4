@@ -34,9 +34,9 @@ jobs:
           tag="v${app#0}"
           package="updates/Core-PS4-$tag.pkg"
           echo "$sha  $package" | sha256sum --check
+          { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$sha"; } > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag is already released."
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
             exit 0
           fi
-          { cat "docs/releases/$tag.md"; printf '\nSHA-256: `%s`\n' "$sha"; } > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" "$package" --target "$GITHUB_SHA" --title "Core-PS4 $tag (alpha)" --notes-file "$RUNNER_TEMP/notes.md"

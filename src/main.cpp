@@ -271,7 +271,7 @@ int main() {
             redraw = 2;
             if (was_download) {
                 saved_package = ok;
-                message = ok ? "Saved. Close this app, then install it with GoldHEN's Package Installer from /data/pkg."
+                message = ok ? "Saved. Delete this app, then install the new one from /data/pkg with GoldHEN's Package Installer."
                              : "The app update could not be downloaded. Try again.";
             } else if (!ok) {
                 if (asked) message = "Could not check for updates. Is the PS4 online?";
