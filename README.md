@@ -15,7 +15,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 
 **Please refer to the [Contributing](#contributing) section before posting an issue, Thank you!**
 
-[Join the Core Discord](https://discord.gg/auzEaKs7AS) · [Core V2](https://github.com/PongooDev/CoreV2) · [PS4 Fortnite builds](https://github.com/MrWallio/PS4-Fortnite-Builds-Archive) · [Report an issue](https://github.com/MrWallio/Core-PS4/issues)
+[Join the Core Discord](https://discord.gg/auzEaKs7AS) · [Core V2](https://github.com/PongooDev/CoreV2) · [PS4 Fortnite builds](https://github.com/MrWallio/PS4-Fortnite-Builds-Archive) · [Report an issue](https://github.com/MrWallio/Core-PS4/issues/new/choose)
 
 ## 📥[Download](https://github.com/MrWallio/Core-PS4/releases)📥
 
@@ -198,7 +198,7 @@ Contributions are welcome, whether it is code or an issue report.
 
 ### Issue reports
 
-Include all of the following in a report if possible:
+[Open an issue](https://github.com/MrWallio/Core-PS4/issues/new/choose) and choose **Bug report** or **Suggestion**. For a bug, the form asks for:
 
 1. Core-PS4 version
 2. Fortnite version, and whether it is a retail or repackaged copy

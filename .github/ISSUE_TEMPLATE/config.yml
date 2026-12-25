@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Bug in a match
+    url: https://github.com/PongooDev/CoreV2/issues/new/choose
+    about: It also happens on PC? Report it to Core V2, the game server.
+  - name: Bug in the lobby, locker, shop, quests or stats
+    url: https://github.com/PongooDev/Core-Backend/issues/new/choose
+    about: It also happens on PC? Report it to Core-Backend.

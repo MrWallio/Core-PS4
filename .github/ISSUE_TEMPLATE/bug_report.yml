@@ -1,0 +1,173 @@
+name: Bug report
+description: Something in the Core-PS4 app, or in Fortnite on PS4 after patching it, doesn't work
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Core-PS4 version
+      description: Shown at the bottom left of the app. Please try the newest one first.
+      placeholder: "v1.03"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Fortnite build
+      options:
+        - "1.1"
+        - "1.2"
+        - "1.7.2"
+        - "1.8"
+        - "1.8.1"
+        - "1.8.2"
+        - "1.9"
+        - "1.9.1"
+        - "1.10"
+        - "1.11"
+        - "2.1"
+        - "2.2"
+        - "2.3"
+        - "2.4"
+        - "2.4.2"
+        - "2.5"
+        - "3.0"
+        - "3.1"
+        - "3.1.1"
+        - "3.2"
+        - "3.3"
+        - "3.5.1"
+        - "3.5.2"
+        - "3.6"
+        - "4.0"
+        - "4.1"
+        - "4.2"
+        - "4.4.0"
+        - "4.4.1"
+        - "4.4.2"
+        - "4.5"
+        - "5.0"
+        - "5.10"
+        - "5.21"
+        - "5.30"
+        - "5.40"
+        - "5.41"
+        - "6.00"
+        - "6.01"
+        - "6.02"
+        - "6.10"
+        - "6.20"
+        - "6.21"
+        - "6.22"
+        - "6.30"
+        - "6.31"
+        - "7.00"
+        - "7.10"
+        - "7.20"
+        - "7.30"
+        - "7.40"
+        - "8.00"
+        - "8.20"
+        - "8.30"
+        - "8.40"
+        - "8.50"
+        - "8.51"
+        - "9.00"
+        - "9.01"
+        - "9.10"
+        - "9.20"
+        - "9.21"
+        - "9.30"
+        - "9.40"
+        - "9.41"
+        - "10.00"
+        - "10.10"
+        - "10.20"
+        - "10.30"
+        - "10.31"
+        - "10.40"
+        - "11.00"
+        - "11.01"
+        - "11.10"
+        - "11.11"
+        - "11.20"
+        - "11.21"
+        - "11.30"
+        - "11.31"
+        - "11.40"
+        - "11.50"
+        - "12.00"
+        - "12.10"
+        - "12.21"
+        - "12.30"
+        - "12.40"
+        - "12.41"
+        - "12.50"
+        - "12.60"
+        - "12.61"
+        - "13.00"
+        - "13.20"
+        - "13.30"
+        - "13.40"
+        - "14.00"
+        - "14.10"
+        - "14.20"
+        - Not about a build (the app itself, installing it...)
+        - Other (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: copy
+    attributes:
+      label: Copy of the game
+      options:
+        - Retail
+        - Repackaged (fpkg)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Core-PS4 app
+        - Installing or updating Core-PS4
+        - Starting Fortnite
+        - Lobby / menus
+        - In a match
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: console
+    attributes:
+      label: PS4 model, firmware and GoldHEN version
+      placeholder: "PS4 Pro, firmware <number>, GoldHEN <version>"
+    validations:
+      required: true
+  - type: input
+    id: backend
+    attributes:
+      label: Backend and its version
+      placeholder: "Core-Backend, Lawin or Neonite, and the version"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what should have happened
+      description: Photos or screenshots help, especially of any error message or code (such as CE-34878-0).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: "1. Press Apply\n2. Press Play\n3. ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Drag the files in. Bugs with logs get fixed much faster.
+        - The backend's console output around the time it happened
+        - If you can record it, the PS4's own log (GoldHEN's klog server, port 3232)
+        Issues are public, so remove account tokens, passwords, email addresses and public IP addresses first.
