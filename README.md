@@ -29,14 +29,16 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 | In development 🚧 | 4.1 |
 | Untested | Every other version |
 
-- **In development** means work on the version has started, but it is not fully working yet. On 4.1, logging in, matchmaking and a full match have worked on a PS4 Pro with an earlier build.
+- **In development** means work on the version has started, but it is not fully working yet. On 4.1 with v1.01, a PS4 Pro has played full matches without stutter, and friends, chat, parties, replays and `cheat` commands work.
 - **Untested** means the app can patch the version, but nobody has tried it.
 
 ### Known problems
 
 - **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install v1.01 and open it once to repair this.
 - The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it with a DNS server](#faq).
-- Fixes for the stutter, missing news and mode pictures, friends and chat, and `cheat` commands have not been confirmed on a PS4 yet.
+- The lobby news and the pictures for game modes do not show yet.
+- **Play** in the app does not start Fortnite. Open it from the PS4's home screen instead.
+- The store does not show V-Bucks packs, some limited-time modes are missing, and leaderboards stay at 0.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
 - Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. If the PS4 refuses, delete the old app first.
 
