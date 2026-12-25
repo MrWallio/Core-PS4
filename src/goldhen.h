@@ -6,6 +6,7 @@
 namespace core {
 
 constexpr const char* afr_plugin = "/data/GoldHEN/plugins/afr.prx";
+constexpr const char* store_plugin = "/data/GoldHEN/plugins/coreps4.prx";  // Ours, see plugin/coreps4.cpp
 
 // Finds "key<spaces>=<spaces>value" at the start of a line in [from, to). Gives the value's position and length.
 inline bool find_value(const std::string& text, const std::string& key, size_t from, size_t to,
@@ -36,26 +37,40 @@ inline bool plugin_loader_on(const std::string& config) {
     return find_value(config, "PluginLoader_Enabled", 0, config.size(), start, length) && config.compare(start, length, "1") == 0;
 }
 
-// Turns the file redirector on or off for one title in plugins.ini, adding the lines if needed.
-inline void set_redirector(std::string& text, const std::string& title, bool on) {
-    const std::string header = "[" + title + "]", value = on ? "true" : "false";
+// Finds the lines under "[title]". Gives where the header ends and where the next section starts.
+inline bool find_section(const std::string& text, const std::string& title, size_t& body, size_t& end) {
+    const std::string header = "[" + title + "]";
+    const size_t section = text.compare(0, header.size(), header) == 0 ? 0 : text.find("\n" + header);
+    if (section == std::string::npos) return false;
+    body = section + (text[section] == '\n') + header.size();
+    end = text.find("\n[", body);
+    if (end == std::string::npos) end = text.size();
+    return true;
+}
+
+// Turns a plugin on or off for one title in plugins.ini, adding the lines if needed.
+inline void set_plugin(std::string& text, const std::string& plugin, const std::string& title, bool on) {
+    const std::string value = on ? "true" : "false";
     const std::string newline = text.empty() || text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
-    size_t section = text.compare(0, header.size(), header) == 0 ? 0 : text.find("\n" + header);
-    if (section == std::string::npos) {
+    size_t body, end, start, length;
+    if (!find_section(text, title, body, end)) {
         if (!on) return;
         if (!text.empty() && text.back() != '\n') text += newline;
-        text += header + newline + afr_plugin + "=" + value + newline;
-        return;
-    }
-    if (text[section] == '\n') ++section;
-    const size_t body = section + header.size();
-    size_t end = text.find("\n[", body), start, length;
-    if (end == std::string::npos) end = text.size();
-    if (find_value(text, afr_plugin, body, end, start, length)) {
+        text += "[" + title + "]" + newline + plugin + "=" + value + newline;
+    } else if (find_value(text, plugin, body, end, start, length)) {
         text.replace(start, length, value);
     } else if (on) {
-        text.insert(body, newline + afr_plugin + "=" + value);
+        text.insert(body, newline + plugin + "=" + value);
     }
+}
+
+// Takes a plugin's line for one title out of plugins.ini.
+inline void remove_plugin(std::string& text, const std::string& plugin, const std::string& title) {
+    size_t body, end, start, length;
+    if (!find_section(text, title, body, end) || !find_value(text, plugin, body, end, start, length)) return;
+    const size_t line = text.rfind('\n', start) + 1;
+    const size_t next = text.find('\n', start);
+    text.erase(line, next == std::string::npos ? next : next + 1 - line);
 }
 
 }  // namespace core

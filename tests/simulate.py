@@ -7,6 +7,8 @@ OFF, PLUGINS = config.read_bytes(), plugins.read_bytes()
 CONFIG = OFF.replace(b'PluginLoader_Enabled = 0', b'PluginLoader_Enabled = 1')
 assert CONFIG != OFF
 AFR = b'/data/GoldHEN/plugins/afr.prx='
+OURS, STORE = b'/data/GoldHEN/plugins/coreps4.prx=true\r\n', b'store plugin'
+STORE_PATH = 'data/GoldHEN/plugins/coreps4.prx'
 APP_DB = 'system_data/priv/mms/app.db'
 failures = 0
 
@@ -41,6 +43,7 @@ class Console:
         for path, data in {'app0/assets/fonts/Gontserrat-Regular.ttf': font.read_bytes(), 'data/GoldHEN/config.ini': CONFIG,
                            'data/GoldHEN/plugins.ini': PLUGINS, 'data/GoldHEN/plugins/afr.prx': b'x'}.items(): self.put(path, data)
         for file in [*(assets / 'stock').iterdir(), *(assets / 'patched').iterdir(), assets / 'logo.rgba']: self.put('app0/assets/misc/' + file.name, file.read_bytes())
+        self.put('app0/assets/misc/coreps4.prx', STORE)
         (self.root / 'user/app').mkdir(parents=True)
         for title_id, *details in games:
             (self.root / 'user/app' / title_id).mkdir()
@@ -106,7 +109,8 @@ out = ps4.run('!' + APPLY + '!')
 check(ps4.pak('CUSA07022') is not None, 'Retail 4.1 is found and patched')
 check(ps4.get(APP_DB) == original_list, 'Apply never touches the app list')
 check(ps4.get('data/GoldHEN/config.ini') == CONFIG, 'config.ini is never changed')
-check(ps4.get('data/GoldHEN/plugins.ini') == PLUGINS.replace(b'[CUSA07022]\r\n' + AFR + b'false', b'[CUSA07022]\r\n' + AFR + b'true') != PLUGINS, 'Only the Fortnite value changes in plugins.ini')
+check(ps4.get('data/GoldHEN/plugins.ini') == PLUGINS.replace(b'[CUSA07022]\r\n' + AFR + b'false', b'[CUSA07022]\r\n' + OURS + AFR + b'true') != PLUGINS, 'Only the Fortnite lines change in plugins.ini')
+check(ps4.get(STORE_PATH) == STORE, 'The store plugin is installed')
 check(ps4.get('data/GoldHEN/plugins.ini.core-backup') == PLUGINS, 'Original settings are backed up')
 check('LAUNCH CUSA07022 user=1' in ps4.run(LAUNCH + '!'), 'Apply and launch starts the right game with raised permissions')
 ps4.run(LAUNCH + '!', SIM_LAUNCH='0x8094000F')
@@ -114,6 +118,7 @@ ps4.run(RESTORE + '!')
 check(ps4.pak('CUSA07022') is None and not (ps4.root / 'data/GoldHEN/AFR/CUSA07022').exists(), 'Restore removes the patch and its folders')
 check(ps4.rows() == vanilla, 'Purge leaves the app list alone')
 check(ps4.get('data/GoldHEN/config.ini') == CONFIG and ps4.get('data/GoldHEN/plugins.ini') == PLUGINS, 'Restore returns both settings files to the exact original')
+check(ps4.get(STORE_PATH) is None, 'Restore removes the store plugin')
 
 ps4 = Console('repair', [*OTHERS, RETAIL]); healthy = ps4.rows(); ps4.block('CUSA07022', '01.59')
 check(ps4.rows() != healthy, 'Test console starts out blocked, as v1.00 left it')
@@ -143,26 +148,29 @@ check(b'backend=neonite' in ps4.get('data/core-ps4/settings.ini') and b'console=
 check(b'ServerAddr="ws://192.168.1.2"\nServerPort=80' in ps4.pak('CUSA07022') and b'ChatWidget' not in ps4.pak('CUSA07022'), 'Extra settings reach the patch')
 
 WAIT = '.' * 40
+OWN = re.search('app_version = "(.{5})"', (pathlib.Path(__file__).parent.parent / 'src/screen.h').read_text(encoding='utf-8'))[1]
+NEXT = f'{float(OWN) + 0.01:05.2f}'
+NEXT_PKG = f'Core-PS4-v{NEXT.lstrip("0")}.pkg'
 ps4 = Console('updates', [RETAIL]); web = work / 'web'
 ps4.run(APPLY + WAIT + '!'); first = ps4.pak('CUSA07022')
-page = publish(web, '01.01', 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n', forged=True)
+page = publish(web, OWN, 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n', forged=True)
 ps4.run(WAIT, SIM_WEB=page)
 check(ps4.pak('CUSA07022') == first and ps4.get('data/core-ps4/updates.txt') is None, 'A forged update is ignored')
-page = publish(web, '01.01', 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n')
+page = publish(web, OWN, 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n')
 ps4.run(WAIT + '!', SIM_WEB=page)
 check(b'r.Pack=1' in ps4.pak('CUSA07022'), 'A new game patch replaces the installed one when the app opens')
-page = publish(web, '01.01', 2, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=2\n')
+page = publish(web, OWN, 2, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=2\n')
 ps4.run(WAIT, SIM_WEB=page)
 check(b'r.Pack=2' in ps4.pak('CUSA07022') and b'r.Pack=1' not in ps4.pak('CUSA07022'), 'The next one overwrites it completely')
 second = ps4.pak('CUSA07022'); ps4.run(WAIT + APPLY)
 check(ps4.pak('CUSA07022') == second, 'The game patch still applies without internet')
-ps4.run(WAIT, SIM_WEB=publish(work / 'old', '01.01', 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n'))
+ps4.run(WAIT, SIM_WEB=publish(work / 'old', OWN, 1, '> UserEngine.ini 4.1\n[SystemSettings]\nr.Pack=1\n'))
 check(ps4.pak('CUSA07022') == second, 'An older game patch is not taken')
 package_data = os.urandom(300000)
-page = publish(web, '01.02', 2, data=package_data)
+page = publish(web, NEXT, 2, data=package_data)
 ps4.run(WAIT + ']UX' + WAIT + '!', SIM_WEB=page)
-check(ps4.get('data/pkg/Core-PS4-v1.02.pkg') == package_data, 'A new app version is downloaded when asked')
-(ps4.root / 'data/pkg/Core-PS4-v1.02.pkg').unlink(); (web / 'Core-PS4-v1.02.pkg').write_bytes(package_data[:-1] + b'?')
+check(ps4.get(f'data/pkg/{NEXT_PKG}') == package_data, 'A new app version is downloaded when asked')
+(ps4.root / f'data/pkg/{NEXT_PKG}').unlink(); (web / NEXT_PKG).write_bytes(package_data[:-1] + b'?')
 ps4.run(WAIT + ']UX' + WAIT + '!', SIM_WEB=page)
 check(not list((ps4.root / 'data/pkg').iterdir()), 'A damaged or swapped app download is deleted')
 ps4 = Console('not-applied', [RETAIL]); ps4.run(WAIT + ']!', SIM_WEB=page)
@@ -170,8 +178,8 @@ check(ps4.pak('CUSA07022') is None, 'An update never patches a game that was not
 
 ps4 = Console('old-numbers', [RETAIL]); ps4.run(WAIT + ']UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', '02.01', 0))
 check(not (ps4.root / 'data/pkg').exists() or not list((ps4.root / 'data/pkg').iterdir()), 'The old v02.01 is not offered as an update')
-ps4.run(WAIT + ']UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', '01.02', 0, data=package_data))
-check(ps4.get('data/pkg/Core-PS4-v1.02.pkg') == package_data, 'After seeing v02.01, v1.02 is still offered')
+ps4.run(WAIT + ']UX' + WAIT + '!', SIM_WEB=publish(work / 'renumbered', NEXT, 0, data=package_data))
+check(ps4.get(f'data/pkg/{NEXT_PKG}') == package_data, 'After seeing v02.01, the next version is still offered')
 
 ps4 = Console('already-on', [RETAIL])
 on = PLUGINS.replace(b'[CUSA07022]\r\n' + AFR + b'false', b'[CUSA07022]\r\n' + AFR + b'true')
@@ -183,11 +191,14 @@ ps4 = Console('renamed', [*OTHERS, ('CUSA07022', 'Fortnite', '02.02', '01.01'), 
 ps4.put('user/app/CUSA07022/app.pkg', package(('02.02', '7.40 Release - Stability fixes'), ('02.01', '7.30.1 Release - Stability fixes')))
 ps4.run(APPLY)
 check(ps4.pak('FORT00041') is not None and ps4.pak('CUSA07022') is None, 'Renamed fpkg 4.1 is chosen over a newer Fortnite')
-check(b'[FORT00041]\r\n' + AFR + b'true' in ps4.get('data/GoldHEN/plugins.ini'), 'Renamed game gets its own redirector entry')
+check(b'[FORT00041]\r\n' + OURS + AFR + b'true' in ps4.get('data/GoldHEN/plugins.ini'), 'Renamed game gets its own redirector entry')
 ps4.run('LXDX' + APPLY + '!')
 check(ps4.pak('CUSA07022') is None, 'A different version asks before patching')
 ps4.run(APPLY + 'X!')
 check(ps4.pak('CUSA07022') is not None, 'A second press patches it anyway, and the picked game was remembered')
+ps4.run(RESTORE)
+check(ps4.pak('CUSA07022') is None and ps4.get(STORE_PATH) == STORE and ps4.get('data/GoldHEN/plugins.ini').count(OURS) == 1, 'Purging one game leaves the store plugin for the other')
+ps4.run(APPLY + 'X!')
 check(b'UserEngine.ini' in ps4.pak('CUSA07022') and b'DefaultEngine.ini' not in ps4.pak('CUSA07022') and b'DefaultEngine.ini' in ps4.pak('FORT00041'), '7.40 gets the any-version patch, 4.1 keeps its own')
 ps4.run(RESTORE + '!')
 check(b'PluginLoader_Enabled = 1' in ps4.get('data/GoldHEN/config.ini') and ps4.pak('FORT00041') is not None, 'Restoring one copy leaves the other working')
@@ -198,7 +209,7 @@ check(b'ChatWidget' in (ps4.pak('ABCD12345') or b''), 'A hand-picked 4.1 is reco
 check((ps4.root / 'data/GoldHEN/AFR').is_dir() and len(list((ps4.root / 'data/GoldHEN/AFR').iterdir())) == 1, 'Player can pick any installed game when Fortnite is missing')
 
 ps4 = Console('updated', [('CUSA07022', 'Fortnite', '02.04', '01.00')])
-ps4.put('user/app/CUSA07022/app.pkg', package(('01.02', 'Bug fixes')))
+ps4.put('user/app/CUSA07022/app.pkg', package((NEXT, 'Bug fixes')))
 ps4.put('user/patch/CUSA07022/patch.pkg', package(('02.04', '7.40.2 Release - Stability fixes')))
 ps4.run('!' + APPLY + '!X!')
 check(b'UserEngine.ini' in (ps4.pak('CUSA07022') or b''), 'Reads the version from an installed update')

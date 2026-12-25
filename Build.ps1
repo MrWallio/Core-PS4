@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string] $Output
 )
 $ErrorActionPreference = 'Stop'
-$version = '01.01'  # Shown as v1.01. Keep app_version in src/screen.h the same
+$version = '01.02'  # Shown as v1.02. Keep app_version in src/screen.h the same
 $id = 'CORE00001'
 $contentId = "IV0000-${id}_00-COREPS4COMP00001"
 $Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path
@@ -35,6 +35,7 @@ foreach ($file in 'stock/DefaultEngine.ini', 'stock/DefaultInput.ini', 'stock/PS
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "assets/$file") -Destination (Join-Path $stage $packaged) -Force
     $ours += $packaged
 }
+$ours += 'assets/misc/coreps4.prx'  # Built below
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'assets/icon0.png') -Destination (Join-Path $stage 'sce_sys/icon0.png') -Force
 
 $env:OO_PS4_TOOLCHAIN = $Toolchain
@@ -51,8 +52,15 @@ Step "$LlvmBin/ld.lld.exe" @('-m', 'elf_x86_64', '-pie', '--script', "$Toolchain
     '-lSceImeDialog', '-lSceCommonDialog',
     "$Toolchain/lib/crt1.o", "$objects/main.o", "$objects/graphics.o", "$objects/jailbreak.o", "$objects/kernelrw.o")
 
+# The plugin that GoldHEN loads into Fortnite. It uses nothing but the PS4's own kernel library.
+Step "$LlvmBin/clang++.exe" ($target + @('-std=gnu++17', "-isystem$Toolchain/include/c++/v1", "-isystem$Toolchain/include", '-fvisibility=hidden', '-fno-exceptions', '-fno-rtti',
+    '-Wall', '-Wextra', '-Werror', '-c', "$PSScriptRoot/plugin/coreps4.cpp", '-o', "$objects/plugin.o"))
+Step "$LlvmBin/ld.lld.exe" @('-m', 'elf_x86_64', '-pie', '--script', "$Toolchain/link.x", '-e', '_init', '--eh-frame-hdr', '-o', "$objects/plugin.elf",
+    "-L$Toolchain/lib", '-lkernel', "$objects/plugin.o")
+
 Push-Location -LiteralPath $stage
 try {
+    Step "$tools/create-fself.exe" @("-in=$objects/plugin.elf", "-out=$objects/plugin.oelf", '--lib=assets/misc/coreps4.prx', '--paid', '0x3800000000000011')
     Step "$tools/create-fself.exe" @('-in', "$objects/app.elf", '--out', "$objects/app.oelf", '--eboot', 'eboot.bin', '--paid', '0x3800000000000011')
     $sfo = 'sce_sys/param.sfo'
     Step "$tools/PkgTool.Core.exe" @('sfo_new', $sfo)

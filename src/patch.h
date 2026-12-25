@@ -109,12 +109,15 @@ inline PakFile content_file(const Host& host) {
             std::to_string(host.port) + "/content/api/pages/fortnite-game\"\n!ProdAltDomains=ClearArray\n"};
 }
 
+// Makes the game write what it does with the news page to its log, which players can send with a bug report.
+constexpr const char* news_log = "\n[Core.Log]\nLogEpicCMS=Verbose\nLogEpicCMSUIFramework=Verbose\nLogImageDownload=Verbose\n";
+
 inline std::string user_engine_ini(const Host& host, const Options& options) {
     std::string out = "; Core-PS4\n";
     for (const char* service : services) out += service_ini(service, "http", host);
     for (const char* service : later_services) out += service_ini(service, "http", host);
     out += service_ini("StompServiceMcp", "ws", host) + chat_ini(host);  // Notifications, then chat
-    out += std::string("[XMPP]\nbEnableWebsockets=true\n\n") + stutter_fix;
+    out += std::string("[XMPP]\nbEnableWebsockets=true\n\n") + stutter_fix + news_log;
     if (options.skip_psn) out += "\n[OnlineSubsystemPS4]\nbEnabled=false\n";
     return out;
 }
@@ -139,7 +142,7 @@ inline std::string ps4_engine_ini(std::string text, const Options& options) {
     // The PS4's own chat method never connects to Core. The other one takes both plain and ws:// addresses.
     if (!change_setting(text, "[XMPP]", "bEnableWebsockets=false", "bEnableWebsockets=true")) return {};
     if (options.skip_psn && !change_setting(text, "[OnlineSubsystemPS4]", "bEnabled=true", "bEnabled=false")) return {};
-    return text + "\n\n" + stutter_fix;
+    return text + "\n\n" + stutter_fix + news_log;
 }
 
 inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& host, const Options& options) {

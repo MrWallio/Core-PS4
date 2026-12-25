@@ -34,11 +34,11 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 
 ### Known problems
 
-- **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install v1.01 and open it once to repair this.
+- **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install the newest version and open it once to repair this.
 - The PS4 may download Fortnite's update. Core-PS4 cannot stop this, so [block it with a DNS server](#faq).
+- New in v1.02 and not yet tried on a PS4: V-Bucks packs in the store, and starting Fortnite with **Play**. If Play fails, open Fortnite from the PS4's home screen.
+- Missing limited-time modes and leaderboards that stay at 0 are fixed in Core-Backend, so update your backend. This is not yet confirmed on a PS4.
 - The lobby news and the pictures for game modes do not show yet.
-- **Play** in the app does not start Fortnite. Open it from the PS4's home screen instead.
-- The store does not show V-Bucks packs, some limited-time modes are missing, and leaderboards stay at 0.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
 - Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. If the PS4 refuses, delete the old app first.
 
@@ -60,6 +60,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - Connects Fortnite to your backend: **Core**, **Lawin** or **Neonite**. Four hosts can be saved.
 - Skips the PlayStation sign-in, so you log in with your backend's email and password.
 - Unlocks the game console on 4.1 (F8 on a USB keyboard), including `cheat` commands.
+- Shows your backend's V-Bucks packs in the 4.1 store and lets you get them for free, as on PC. No real money is involved. Needs the newest Core-Backend.
 - Gets game patch and app updates from this page.
 - Never edits the game's files. **Purge modifications** puts everything back.
 
@@ -125,7 +126,9 @@ Use a DNS server that blocks Sony's update servers:
    Fortnite searches that folder, and `_9_p` makes the pak win over the original files.
 4. It puts back the game's version in the PS4's app list (`app.db`) if v02.01 or v1.00 changed it.
 5. It turns on AFR for that title ID, keeping a `.core-backup` copy of `plugins.ini`.
-6. It checks that GoldHEN is running and that its Plugins Loader is on, and never changes that switch itself.
+6. It installs its own small GoldHEN plugin, `coreps4.prx`, and turns it on for that title ID. When 4.1 starts, the plugin changes seven
+   values in the game's memory so the store uses your backend's V-Bucks packs instead of the PlayStation Store's. It checks for 4.1 first and leaves any other version alone.
+7. It checks that GoldHEN is running and that its Plugins Loader is on, and never changes that switch itself.
 
 </details>
 
@@ -142,6 +145,7 @@ Use a DNS server that blocks Sony's update servers:
 | `src/updates.h` | Finds a game's version in the PS4's app list, to undo v1.00's update block |
 | `src/updates_online.h`, `src/updater.h` | Reads signed updates from GitHub and downloads them |
 | `src/signature.h`, `src/update_key.h` | Checks that an update was signed by us |
+| `plugin/coreps4.cpp`, `src/store_patch.h` | The plugin that shows the V-Bucks packs, and the values it changes |
 | `src/goldhen.h` | Edits GoldHEN's two settings files |
 | `src/jailbreak.h` | Checks what the console's jailbreak is doing |
 | `src/settings.h` | Saved hosts and options (`/data/core-ps4/settings.ini`) |

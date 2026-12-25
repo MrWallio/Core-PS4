@@ -9,7 +9,7 @@
 
 namespace core {
 
-constexpr const char* app_version = "01.01";   // The PS4 wants two digits. Players see v1.01
+constexpr const char* app_version = "01.02";   // The PS4 wants two digits. Players see v1.02
 constexpr int logo_size = 72, games_per_page = 8;
 
 enum class Item { game, host, address, play, test, apply, purge, backend, console, psn, updates };

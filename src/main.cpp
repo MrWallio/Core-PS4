@@ -20,8 +20,9 @@ void show(Scene2D& scene, int& frame) {
     ++frame;
 }
 
-bool load_game_files(GameFiles& files) {
-    return read_file("/app0/assets/misc/DefaultEngine.ini", files.engine) &&
+bool load_game_files(GameFiles& files, std::string& plugin) {
+    return read_file("/app0/assets/misc/coreps4.prx", plugin) &&
+           read_file("/app0/assets/misc/DefaultEngine.ini", files.engine) &&
            read_file("/app0/assets/misc/DefaultInput.ini", files.input) &&
            read_file("/app0/assets/misc/PS4Engine.ini", files.ps4_engine) &&
            read_file("/app0/assets/misc/ChatWidget.uasset", files.widget_asset) &&
@@ -60,7 +61,8 @@ int main() {
 
     // Read our own files first: raising permissions moves the app out of the sandbox where /app0 lives.
     GameFiles game_files;
-    const bool files_ready = load_game_files(game_files);
+    std::string plugin;
+    const bool files_ready = load_game_files(game_files, plugin);
 
     int pad = -1, user = -1;
     OrbisUserServiceInitializeParams user_parameters{};
@@ -250,7 +252,7 @@ int main() {
             confirm_version = true;
         } else {  // Apply or Play
             const std::string& id = games[chosen].id;
-            const Result result = apply_patch(wanted, id);
+            const Result result = apply_patch(wanted, plugin, id);
             message = result.message;
             read_installed();
             if (result.ok && !goldhen) message = "Applied, but GoldHEN is not running. Load it, then open Fortnite.";
@@ -281,7 +283,7 @@ int main() {
                     const bool ours = !installed.empty() && installed == wanted;
                     wanted = build();
                     message = "Game patch update " + std::to_string(update.pack) + " is ready. Apply or press Play to use it.";
-                    if (ours && installed != wanted && apply_patch(wanted, games[chosen].id).ok) {
+                    if (ours && installed != wanted && apply_patch(wanted, plugin, games[chosen].id).ok) {
                         read_installed();
                         message = "Game patch update " + std::to_string(update.pack) + " was installed over the old one.";
                     }

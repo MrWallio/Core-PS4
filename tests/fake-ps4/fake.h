@@ -92,8 +92,9 @@ inline int sceKernelDlsym(int, const char* name, void** out) {
         {"sceHttpGetStatusCode", reinterpret_cast<void*>(fake_status)}, {"sceHttpReadData", reinterpret_cast<void*>(fake_read_data)},
         {"sceHttpDeleteRequest", reinterpret_cast<void*>(fake_done)}};
     for (const auto& entry : web) if (!std::strcmp(name, entry.name)) { *out = entry.function; return 0; }
-    if (!std::strcmp(name, "sceLncUtilLaunchApp") && fake::setting("SIM_FIND", "before") != (fake::elevated ? "after" : "before")) return static_cast<int>(0x80020003);
-    *out = !std::strcmp(name, "sceLncUtilLaunchApp") ? reinterpret_cast<void*>(fake_launch) : reinterpret_cast<void*>(fake_initialize);
+    if (!std::strncmp(name, "sceLncUtil", 10)) return static_cast<int>(0x80020003);  // In a side section, as on a real PS4
+    if (!std::strcmp(name, "sceSystemServiceLaunchApp") && fake::setting("SIM_FIND", "before") != (fake::elevated ? "after" : "before")) return static_cast<int>(0x80020003);
+    *out = !std::strcmp(name, "sceSystemServiceLaunchApp") ? reinterpret_cast<void*>(fake_launch) : reinterpret_cast<void*>(fake_initialize);
     return 0;
 }
 

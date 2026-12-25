@@ -194,7 +194,8 @@ inline bool plugin_loader_on() {
     return read_file(goldhen_config, config) && plugin_loader_on(config);
 }
 
-inline Result apply_patch(const std::string& pak, const std::string& id) {
+// "pak" holds our game files and "plugin" is coreps4.prx.
+inline Result apply_patch(const std::string& pak, const std::string& plugin, const std::string& id) {
     if (pak.empty()) return {false, "The patch could not be built. Check the host address."};
     // A redirected copy of this folder would hide the game's own paks and stop it from starting.
     if (folder_exists((redirect_folder(id) + "/fortnitegame/content/paks").c_str()))
@@ -207,14 +208,18 @@ inline Result apply_patch(const std::string& pak, const std::string& id) {
         return {false, "GoldHEN's plugins.ini could not be read."};
 
     if (!restore_version(id)) return {false, "The game's version could not be put back. Restart the PS4 and try again."};
-    std::string new_plugins = plugins;
-    set_redirector(new_plugins, id, true);
+    std::string new_plugins = plugins, installed;
+    set_plugin(new_plugins, afr_plugin, id, true);
+    const bool afr_was_off = new_plugins != plugins;
+    set_plugin(new_plugins, store_plugin, id, true);
     sceKernelMkdir("/data/GoldHEN/AFR", 0777);
     for (const char* folder : {"", "/engine", "/engine/content", "/engine/content/paks"})
         sceKernelMkdir((redirect_folder(id) + folder).c_str(), 0777);
     if (!write_file(pak_path(id).c_str(), pak)) return {false, "The patch file could not be saved."};
+    if ((!read_file(store_plugin, installed) || installed != plugin) && !write_file(store_plugin, plugin))
+        return {false, "Core-PS4's store plugin could not be saved."};
     if (new_plugins != plugins && (!backup_once(goldhen_plugins, plugins) ||
-        !write_file(redirector_marker(id).c_str(), "") || !write_file(goldhen_plugins, new_plugins)))
+        (afr_was_off && !write_file(redirector_marker(id).c_str(), "")) || !write_file(goldhen_plugins, new_plugins)))
         return {false, "GoldHEN's plugins.ini could not be updated."};
     return {true, "Applied. Open Fortnite."};
 }
@@ -226,23 +231,29 @@ inline Result remove_patch(const std::string& id) {
         sceKernelRmdir((redirect_folder(id) + folder).c_str());  // Only removes empty folders
 
     if (!restore_version(id)) return {false, "The patch is gone, but the game's version could not be put back. Try again."};
-    std::string text;
-    if (file_exists(redirector_marker(id))) {
-        if (!read_file(goldhen_plugins, text)) return {false, "The patch is gone, but plugins.ini could not be read."};
-        set_redirector(text, id, false);
-        if (!write_file(goldhen_plugins, text)) return {false, "The patch is gone, but plugins.ini could not be updated."};
-        sceKernelUnlink(redirector_marker(id).c_str());
+    std::string plugins;
+    if (!read_file(goldhen_plugins, plugins)) {
+        if (file_exists(goldhen_plugins)) return {false, "The patch is gone, but plugins.ini could not be read."};
+    } else {
+        std::string new_plugins = plugins;
+        if (file_exists(redirector_marker(id))) set_plugin(new_plugins, afr_plugin, id, false);
+        remove_plugin(new_plugins, store_plugin, id);
+        if (new_plugins != plugins && !write_file(goldhen_plugins, new_plugins))
+            return {false, "The patch is gone, but plugins.ini could not be updated."};
+        // Another patched game may still use our plugin.
+        if (new_plugins.find(store_plugin) == std::string::npos) sceKernelUnlink(store_plugin);
     }
+    sceKernelUnlink(redirector_marker(id).c_str());
     return {true, "Modifications purged. This game is back to vanilla."};
 }
 
-// The PS4's own function for starting a game.
+// The PS4's own function for starting a game. It gets itself ready when its library loads.
 struct LaunchService {
-    int32_t (*initialize)() = nullptr;
     int32_t (*launch)(const char*, const char**, LncAppParam*) = nullptr;
     int problem = 0;
 
-    // v1.00 only tried this after raising permissions and did not find it. Before that it is known to work, so try both.
+    // sceLncUtilLaunchApp does the same job, but it is in a side section of the library, and sceKernelDlsym only looks in
+    // the main one. That is why v1.00 and v1.01 never found it (0x80020003).
     void find() {
         if (launch) return;
         std::vector<OrbisKernelModule> modules(256);
@@ -254,11 +265,10 @@ struct LaunchService {
         if (loaded > 0) modules.insert(modules.begin(), loaded);
         for (const OrbisKernelModule module : modules) {
             void* found = nullptr;
-            const int code = sceKernelDlsym(module, "sceLncUtilLaunchApp", &found);
+            const int code = sceKernelDlsym(module, "sceSystemServiceLaunchApp", &found);
             if (loaded > 0 && module == modules.front()) problem = code;
             if (code != 0 || !found) continue;
             launch = reinterpret_cast<decltype(launch)>(found);
-            if (sceKernelDlsym(module, "sceLncUtilInitialize", &found) == 0) initialize = reinterpret_cast<decltype(initialize)>(found);
             return;
         }
     }
@@ -270,7 +280,6 @@ inline std::string launch_game(const LaunchService& service, const std::string& 
         std::snprintf(message, sizeof(message), "Applied, but Core-PS4 cannot start games (0x%08X). Open Fortnite from Home.", static_cast<unsigned>(service.problem));
         return message;
     }
-    if (service.initialize) service.initialize();
     int32_t user = -1;
     if (sceUserServiceGetForegroundUser(&user) != 0) return "Applied, but no user is signed in. Open Fortnite from Home.";
     LncAppParam options{};

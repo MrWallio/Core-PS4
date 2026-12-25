@@ -2,12 +2,14 @@
 #include "../src/games.h"
 #include "../src/goldhen.h"
 #include "../src/settings.h"
+#include "../src/store_patch.h"
 #include "../src/updates.h"
 #include "../src/updates_online.h"
 
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 
 using namespace core;
 static int failures = 0;
@@ -56,6 +58,7 @@ int main(int argc, char** argv) {
     const std::string ps4 = ps4_engine_ini(game.ps4_engine, {true, true}), online = ps4_engine_ini(game.ps4_engine, {true, false});
     check(ps4.find("bEnableWebsockets=true") != std::string::npos && ps4.find("bEnableWebsockets=false") == std::string::npos &&
           ps4.find("[SystemSettings]\nr.PS4EventBasedFrameEnd=0") != std::string::npos, "Chat and stutter fixes are in the PS4 settings");
+    check(ps4.find("[Core.Log]\nLogEpicCMS=Verbose") != std::string::npos, "The news page is written to the game's log");
     check(ps4.size() == online.size() + 1, "Only the sign-in setting depends on its option");
     check(ps4_engine_ini("[XMPP]\nx=1\n[Other]\nbEnableWebsockets=false\n", {}).empty(), "An unexpected settings file is refused");
     check(content_file(host).data.find("Prod=\"http://10.0.0.2:80/content/api/pages/fortnite-game\"") != std::string::npos, "News comes from the host");
@@ -99,12 +102,32 @@ int main(int argc, char** argv) {
         check(!plugin_loader_on(off), "Plugin loader is seen as off");
     const std::string line = std::string(afr_plugin) + "=";
     std::string p = "[CUSA07022]\r\n" + line + "false\r\n";
-    set_redirector(p, "CUSA07022", true); check(p == "[CUSA07022]\r\n" + line + "true\r\n", "Redirector turns on in a real GoldHEN file");
-    set_redirector(p, "CUSA07022", false); check(p == "[CUSA07022]\r\n" + line + "false\r\n", "Redirector turns off again");
-    p = ""; set_redirector(p, "CUSA07022", true); check(p == "[CUSA07022]\r\n" + line + "true\r\n", "Empty plugins file gets a section");
+    set_plugin(p, afr_plugin, "CUSA07022", true); check(p == "[CUSA07022]\r\n" + line + "true\r\n", "Redirector turns on in a real GoldHEN file");
+    set_plugin(p, afr_plugin, "CUSA07022", false); check(p == "[CUSA07022]\r\n" + line + "false\r\n", "Redirector turns off again");
+    p = ""; set_plugin(p, afr_plugin, "CUSA07022", true); check(p == "[CUSA07022]\r\n" + line + "true\r\n", "Empty plugins file gets a section");
     p = "[default]\n/a.prx=true\n[CUSA07022]\n/b.prx=true\n[CUSA1]\n" + line + "false";
-    set_redirector(p, "CUSA07022", true);
+    set_plugin(p, afr_plugin, "CUSA07022", true);
     check(p == "[default]\n/a.prx=true\n[CUSA07022]\n" + line + "true\n/b.prx=true\n[CUSA1]\n" + line + "false", "Other games and plugins are untouched");
+    const std::string without = p, ours = std::string(store_plugin) + "=";
+    set_plugin(p, store_plugin, "CUSA07022", true); check(p.find("[CUSA07022]\n" + ours + "true\n") != std::string::npos, "Store plugin is added beside the redirector");
+    remove_plugin(p, store_plugin, "CUSA1"); check(p != without, "Another game keeps the store plugin");
+    remove_plugin(p, store_plugin, "CUSA07022"); check(p == without, "Purge takes the store plugin's line out again");
+    p = "[CUSA1]\r\n" + ours + "true"; remove_plugin(p, store_plugin, "CUSA1"); check(p == "[CUSA1]\r\n", "The last line can be removed");
+
+    {
+    // A pretend game holding only the values the store patch looks at.
+    std::map<uint32_t, uint32_t> game;
+    int writes = 0, allowed = 100;
+    const auto read = [&](uint32_t at, uint32_t& value) { return game.count(at) && (value = game[at], true); };
+    const auto write = [&](uint32_t at, uint32_t value) { if (++writes == allowed) return false; game[at] = value; return true; };
+    for (const auto& edit : store_edits) game[edit.at] = edit.from;
+    const auto vanilla = game;
+    allowed = 4; check(patch_store(read, write) == StorePatch::failed && game == vanilla, "A failed store patch is undone");
+    allowed = 100; check(patch_store(read, write) == StorePatch::applied, "Store patch applies to 4.1");
+    for (const auto& edit : store_edits) check(game[edit.at] == edit.to, "Store value is changed");
+    game = vanilla; ++game[store_edits[8].at]; writes = 0; const auto other = game;
+    check(patch_store(read, write) == StorePatch::wrong_game && writes == 0 && game == other, "Any other version of the game is not touched");
+    }
     const auto pick = [](std::vector<Game> games, const std::string& saved) {
         sort_games(games);
         const int chosen = choose_game(games, saved);
