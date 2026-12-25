@@ -70,8 +70,12 @@ int main() {
 
     Keyboard keyboard;
     keyboard.load();
+    LaunchService launch_service;
+    launch_service.find();
     const bool permitted = raise_permissions();
-    const Jailbreak jailbreak = check_jailbreak();
+    launch_service.find();
+    const bool goldhen = goldhen_answers();
+    bool loader_on = plugin_loader_on();
     std::vector<Game> games = find_games();
 
     Settings settings;
@@ -83,6 +87,11 @@ int main() {
     if (!files_ready) message = "The app's own files are missing. Reinstall Core-PS4.";
     else if (pad < 0) message = "Controller unavailable.";
     else if (!permitted) message = "GoldHEN permissions unavailable. Load GoldHEN, then reopen this app.";
+
+    else if (goldhen && !loader_on) message = loader_off;
+    bool repaired = true;
+    for (const Game& game : games) repaired = restore_version(game.id) && repaired;
+    if (!repaired) message = "The game's version could not be put back. Restart the PS4, then reopen this app.";
 
     int chosen = choose_game(games, settings.title);
     bool picking = chosen < 0 && !games.empty();
@@ -102,7 +111,7 @@ int main() {
         if (games[chosen].fortnite.empty()) games[chosen].fortnite = read_fortnite_version(games[chosen]);
     };
     read_installed();
-    bool changed = true, confirm_version = false, confirm_launch = false;
+    bool changed = true, confirm_version = false;
     int redraw = 2;  // Frames left to redraw: there are two screen buffers
     unsigned int last_buttons = 0;
     ConnectionTest test;
@@ -123,7 +132,19 @@ int main() {
         return build_pak(files);
     };
 
+    int until_check = 0;  // Frames
+
     for (;;) {
+        // The switch can be changed in GoldHEN's menu while this app is open.
+        if (until_check-- == 0) {
+            until_check = 60;
+            const bool now = plugin_loader_on();
+            if (now != loader_on) {
+                loader_on = now;
+                message = now ? "GoldHEN's Plugins Loader is on." : loader_off;
+                redraw = 2;
+            }
+        }
         Host& host = settings.hosts[settings.selected];
         OrbisPadData input{};
         unsigned int pressed = 0;
@@ -146,9 +167,9 @@ int main() {
         const bool confirm = pressed & ORBIS_PAD_BUTTON_CROSS, back = pressed & ORBIS_PAD_BUTTON_CIRCLE;
 
         // Some actions explain themselves first and go ahead on a second press.
-        const bool confirming = confirm_version, launch_anyway = confirm_launch;
+        const bool confirming = confirm_version;
         if (pressed) {
-            confirm_version = confirm_launch = false;
+            confirm_version = false;
             redraw = 2;
         }
 
@@ -221,7 +242,7 @@ int main() {
         } else if (chosen < 0) {
             message = "Choose a game first.";
         } else if (view.focus == Item::purge) {
-            message = remove_patch(games[chosen].id, games).message;
+            message = remove_patch(games[chosen].id).message;
             read_installed();
         } else if (!games[chosen].is_tested() && !confirming) {
             message = games[chosen].fortnite.empty() ? "Could not tell which Fortnite version this is. Press X again to patch it anyway."
@@ -232,20 +253,8 @@ int main() {
             const Result result = apply_patch(wanted, id);
             message = result.message;
             read_installed();
-            if (result.ok && view.focus == Item::play) {
-                if (jailbreak.plugin_loader || launch_anyway) {
-                    message = launch_game(id);
-                    if (!result.updates_blocked) message += " Game updates are not blocked.";
-                } else {
-                    confirm_launch = true;
-                }
-            }
-            if (result.ok && !jailbreak.goldhen && !launch_anyway) {
-                message = "Applied, but GoldHEN is not running. Load it, then open Fortnite.";
-            } else if (result.ok && !jailbreak.plugin_loader && !launch_anyway) {
-                message = "Applied. Turn on Enable Plugins Loader in GoldHEN's Plugins menu, or Fortnite will crash.";
-                if (confirm_launch) message += " Press X to launch.";
-            }
+            if (result.ok && !goldhen) message = "Applied, but GoldHEN is not running. Load it, then open Fortnite.";
+            else if (result.ok && view.focus == Item::play) message = launch_game(launch_service, id);
         }
         if (changed) {
             changed = false;
@@ -298,7 +307,8 @@ int main() {
                 view.host = settings.hosts[settings.selected];
                 view.options = settings.options;
                 view.patch = installed.empty() ? Patch::none : installed == wanted ? Patch::current : Patch::outdated;
-                view.jailbreak = jailbreak;
+                view.goldhen = goldhen;
+                view.loader_on = loader_on;
                 const bool newer = update.app > app_version;
                 view.updates = newer ? "Core-PS4 " + shown_version(update.app) + " is available" : "App " + shown_version(app_version) + ", game patch update " + std::to_string(update.pack);
                 view.updates_button = percent >= 0 ? std::to_string(percent) + "%" : newer ? saved_package ? "Saved" : "Download" : "Check now";

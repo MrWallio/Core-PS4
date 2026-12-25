@@ -25,11 +25,10 @@ constexpr const char* settings_path = "/data/core-ps4/settings.ini";
 constexpr const char* goldhen_config = "/data/GoldHEN/config.ini";
 constexpr const char* goldhen_plugins = "/data/GoldHEN/plugins.ini";
 
-// These empty files record which GoldHEN settings Core-PS4 turned on, so Purge only turns off those.
-constexpr const char* loader_marker = "/data/core-ps4/turned-on-plugin-loader";
+// This empty file records that Core-PS4 turned on AFR for a game, so Purge only turns it off then.
 inline std::string redirector_marker(const std::string& id) { return "/data/core-ps4/turned-on-afr-" + id; }
 
-// Holds the version the PS4 had recorded before we blocked updates for this game.
+// Holds the version the PS4 had recorded before v02.01 or v1.00 changed it.
 inline std::string updates_marker(const std::string& id) { return "/data/core-ps4/blocked-updates-" + id; }
 constexpr const char* app_list = "/system_data/priv/mms/app.db";
 
@@ -150,7 +149,6 @@ inline std::vector<Game> find_games() {
 struct Result {
     bool ok;
     std::string message;
-    bool updates_blocked = true;
 };
 
 inline bool backup_once(const char* path, const std::string& data) {
@@ -167,7 +165,6 @@ inline bool record_version(const std::string& id, const std::string& version, st
     const Edits edits = version_edits(db, id, version, before);
     if (edits.empty()) return before == version;
     if (!backup_once(("/data/core-ps4/app.db-" + id).c_str(), db)) return false;
-    if (version == blocked_version && !write_file(updates_marker(id).c_str(), before)) return false;
     FILE* file = std::fopen(app_list, "r+b");
     if (!file) return false;
     bool ok = true;
@@ -179,12 +176,8 @@ inline bool record_version(const std::string& id, const std::string& version, st
     return ok && read_file(app_list, check) && version_edits(check, id, version, now).empty() && now == version;
 }
 
-inline bool block_updates(const std::string& id) {
-    std::string before;
-    return record_version(id, blocked_version, before);
-}
-
-inline bool allow_updates(const std::string& id) {
+// Undoes the update block of v02.01 and v1.00, which stopped the game from starting.
+inline bool restore_version(const std::string& id) {
     std::string original, db, now;
     if (!file_exists(updates_marker(id))) return true;
     if (!read_file(updates_marker(id).c_str(), original) || !read_file(app_list, db)) return false;
@@ -194,20 +187,27 @@ inline bool allow_updates(const std::string& id) {
     return sceKernelUnlink(updates_marker(id).c_str()) == 0;
 }
 
+constexpr const char* loader_off = "GoldHEN's Plugins Loader is off. Close Core-PS4, turn on Enable Plugins Loader, then reopen.";
+
+inline bool plugin_loader_on() {
+    std::string config;
+    return read_file(goldhen_config, config) && plugin_loader_on(config);
+}
+
 inline Result apply_patch(const std::string& pak, const std::string& id) {
     if (pak.empty()) return {false, "The patch could not be built. Check the host address."};
     // A redirected copy of this folder would hide the game's own paks and stop it from starting.
     if (folder_exists((redirect_folder(id) + "/fortnitegame/content/paks").c_str()))
         return {false, "Remove the old AFR fortnitegame folder first. It hides the game's files."};
-    std::string config, plugins;
+    std::string plugins;
     if (!folder_exists("/data/GoldHEN")) return {false, "GoldHEN was not found. Load GoldHEN, then try again."};
     if (!file_exists(afr_plugin)) return {false, "GoldHEN's afr.prx plugin is missing. The guide shows how to add it."};
-    if (!read_file(goldhen_config, config)) return {false, "GoldHEN's config.ini could not be read."};
+    if (!plugin_loader_on()) return {false, loader_off};
     if (!read_file(goldhen_plugins, plugins) && file_exists(goldhen_plugins))
         return {false, "GoldHEN's plugins.ini could not be read."};
 
-    std::string new_config = config, new_plugins = plugins;
-    if (!set_plugin_loader(new_config, true)) return {false, "This GoldHEN version has no plugin loader setting."};
+    if (!restore_version(id)) return {false, "The game's version could not be put back. Restart the PS4 and try again."};
+    std::string new_plugins = plugins;
     set_redirector(new_plugins, id, true);
     sceKernelMkdir("/data/GoldHEN/AFR", 0777);
     for (const char* folder : {"", "/engine", "/engine/content", "/engine/content/paks"})
@@ -216,19 +216,16 @@ inline Result apply_patch(const std::string& pak, const std::string& id) {
     if (new_plugins != plugins && (!backup_once(goldhen_plugins, plugins) ||
         !write_file(redirector_marker(id).c_str(), "") || !write_file(goldhen_plugins, new_plugins)))
         return {false, "GoldHEN's plugins.ini could not be updated."};
-    if (new_config != config && (!backup_once(goldhen_config, config) || !write_file(loader_marker, "") || !write_file(goldhen_config, new_config)))
-        return {false, "GoldHEN's config.ini could not be updated."};
-    if (!block_updates(id)) return {true, "Applied, but game updates could not be blocked.", false};
     return {true, "Applied. Open Fortnite."};
 }
 
-inline Result remove_patch(const std::string& id, const std::vector<Game>& games) {
+inline Result remove_patch(const std::string& id) {
     if (file_exists(pak_path(id)) && sceKernelUnlink(pak_path(id).c_str()) != 0)
         return {false, "The patch file could not be removed."};
     for (const char* folder : {"/engine/content/paks", "/engine/content", "/engine", ""})
         sceKernelRmdir((redirect_folder(id) + folder).c_str());  // Only removes empty folders
 
-    if (!allow_updates(id)) return {false, "The patch is gone, but game updates are still blocked. Try again."};
+    if (!restore_version(id)) return {false, "The patch is gone, but the game's version could not be put back. Try again."};
     std::string text;
     if (file_exists(redirector_marker(id))) {
         if (!read_file(goldhen_plugins, text)) return {false, "The patch is gone, but plugins.ini could not be read."};
@@ -236,35 +233,52 @@ inline Result remove_patch(const std::string& id, const std::vector<Game>& games
         if (!write_file(goldhen_plugins, text)) return {false, "The patch is gone, but plugins.ini could not be updated."};
         sceKernelUnlink(redirector_marker(id).c_str());
     }
-    // Another patched copy of the game still needs the plugin loader.
-    const bool still_used = std::any_of(games.begin(), games.end(), [](const Game& game) { return file_exists(pak_path(game.id)); });
-    if (file_exists(loader_marker) && !still_used) {
-        if (!read_file(goldhen_config, text) || !set_plugin_loader(text, false) || !write_file(goldhen_config, text))
-            return {false, "The patch is gone, but config.ini could not be updated."};
-        sceKernelUnlink(loader_marker);
-    }
     return {true, "Modifications purged. This game is back to vanilla."};
 }
 
-inline std::string launch_game(const std::string& id) {
-    const int module = sceKernelLoadStartModule("/system/common/lib/libSceSystemService.sprx", 0, nullptr, 0, nullptr, nullptr);
+// The PS4's own function for starting a game.
+struct LaunchService {
     int32_t (*initialize)() = nullptr;
     int32_t (*launch)(const char*, const char**, LncAppParam*) = nullptr;
-    if (module > 0) {
-        sceKernelDlsym(module, "sceLncUtilInitialize", reinterpret_cast<void**>(&initialize));
-        sceKernelDlsym(module, "sceLncUtilLaunchApp", reinterpret_cast<void**>(&launch));
+    int problem = 0;
+
+    // v1.00 only tried this after raising permissions and did not find it. Before that it is known to work, so try both.
+    void find() {
+        if (launch) return;
+        std::vector<OrbisKernelModule> modules(256);
+        size_t count = 0;
+        if (sceKernelGetModuleList(modules.data(), modules.size(), &count) != 0) count = 0;
+        modules.resize(std::min(count, modules.size()));
+        const int loaded = sceKernelLoadStartModule("/system/common/lib/libSceSystemService.sprx", 0, nullptr, 0, nullptr, nullptr);
+        problem = loaded;
+        if (loaded > 0) modules.insert(modules.begin(), loaded);
+        for (const OrbisKernelModule module : modules) {
+            void* found = nullptr;
+            const int code = sceKernelDlsym(module, "sceLncUtilLaunchApp", &found);
+            if (loaded > 0 && module == modules.front()) problem = code;
+            if (code != 0 || !found) continue;
+            launch = reinterpret_cast<decltype(launch)>(found);
+            if (sceKernelDlsym(module, "sceLncUtilInitialize", &found) == 0) initialize = reinterpret_cast<decltype(initialize)>(found);
+            return;
+        }
     }
-    if (!launch) return "Applied, but the launch service is unavailable. Open Fortnite from Home.";
-    if (initialize) initialize();
+};
+
+inline std::string launch_game(const LaunchService& service, const std::string& id) {
+    char message[96];
+    if (!service.launch) {
+        std::snprintf(message, sizeof(message), "Applied, but Core-PS4 cannot start games (0x%08X). Open Fortnite from Home.", static_cast<unsigned>(service.problem));
+        return message;
+    }
+    if (service.initialize) service.initialize();
     int32_t user = -1;
     if (sceUserServiceGetForegroundUser(&user) != 0) return "Applied, but no user is signed in. Open Fortnite from Home.";
     LncAppParam options{};
     options.size = sizeof(options);
     options.user_id = static_cast<uint32_t>(user);
     options.LaunchAppCheck_flag = LaunchApp_SkipSystemUpdate;
-    const int32_t code = launch(id.c_str(), nullptr, &options);
+    const int32_t code = service.launch(id.c_str(), nullptr, &options);
     if (code >= 0) return "Starting Fortnite...";
-    char message[96];
     std::snprintf(message, sizeof(message), "Applied, but launch failed (0x%08X). Open Fortnite from Home.", static_cast<unsigned>(code));
     return message;
 }

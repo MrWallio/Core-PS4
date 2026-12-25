@@ -35,7 +35,7 @@ jailbreak hosts. There is no public jailbreak for 14.05, and GoldHEN's author ad
 You only need step 3 once. After that, changing host, applying and purging should not need a restart, because GoldHEN reads its
 plugin list every time a game starts. Close Fortnite before changing anything.
 
-If the status still says **Turn on GoldHEN plugins**, close and reopen Core-PS4. If that does not help, restart the PS4 and
+If the status still says **Plugins Loader is off**, close and reopen Core-PS4. If that does not help, restart the PS4 and
 load GoldHEN again.
 
 ## nexHEN
@@ -66,7 +66,7 @@ without the patch.
 | Ready to patch | Press Play or Apply |
 | Ready to play | Nothing. Changes work without a restart |
 | Settings changed | Press Play or Apply to use your new choices |
-| Turn on GoldHEN plugins | Do step 3 of the GoldHEN section, then reopen Core-PS4. Without it Fortnite runs unpatched, contacts Epic and crashes with CE-34878-0 |
+| Plugins Loader is off | Close Core-PS4, do step 3 of the GoldHEN section, then reopen it. Without it Fortnite runs unpatched, contacts Epic and crashes with CE-34878-0 |
 | GoldHEN is not running | Load GoldHEN. Another jailbreak may be active |
 
 ## For developers: what differs
@@ -80,7 +80,7 @@ without the patch.
 | Calls `plugin_load` | Yes | Yes | Yes |
 | GoldHEN system call 500 | Yes | No | No, unless loaded over GoldHEN |
 
-- `src/jailbreak.h` checks two things: system call 500, and whether `_init_env` has been replaced inside Core-PS4 itself.
+- Core-PS4 checks two things: system call 500 (`src/jailbreak.h`), and `PluginLoader_Enabled` in GoldHEN's `config.ini` (`src/goldhen.h`).
 - One redirect plugin could support all three. It must not use system call 500, and it must find the game's ID itself.
 - In PS4HEN's current plugin loader, a section for a different game appears to loop forever
   (`plugin_loader/source/lib.cpp`, `loadPlugins`). A plugin for PS4HEN should go in `[all]` and check the game itself.

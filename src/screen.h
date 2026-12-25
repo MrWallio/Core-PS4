@@ -5,12 +5,11 @@
 #include "updates_online.h"
 #include "canvas.h"
 #include "games.h"
-#include "jailbreak.h"
 #include "settings.h"
 
 namespace core {
 
-constexpr const char* app_version = "01.00";   // The PS4 wants two digits. Players see v1.00
+constexpr const char* app_version = "01.01";   // The PS4 wants two digits. Players see v1.01
 constexpr int logo_size = 72, games_per_page = 8;
 
 enum class Item { game, host, address, play, test, apply, purge, backend, console, psn, updates };
@@ -22,7 +21,7 @@ struct View {
     Host host;
     Options options;
     Patch patch = Patch::none;
-    Jailbreak jailbreak;
+    bool goldhen = false, loader_on = false;
     std::string updates, updates_button;
     std::vector<std::string> activity;  // Newest last
     std::string edit;                   // Address being edited digit by digit, or empty
@@ -73,7 +72,7 @@ private:
     }
     void dot(int x, int y, Color color) { canvas.box(x, y, 14, 14, 7, color); }
     static Color patch_color(const View& view) {
-        return view.patch == Patch::none ? theme::grey : view.patch == Patch::outdated || !view.jailbreak.plugin_loader ? theme::amber : theme::green;
+        return !view.goldhen || !view.loader_on ? theme::amber : view.patch == Patch::none ? theme::grey : view.patch == Patch::outdated ? theme::amber : theme::green;
     }
     // Buttons and fields: the selected one gets a blue outline.
     void control(int x, int y, int w, int h, int radius, Color fill, bool focused) {
@@ -135,9 +134,9 @@ private:
         canvas.card(1402, 172, 444, 302, 20, {20, 26, 36}, line);
         dot(1434, 204, patch_color(view));
         canvas.text(1460, 218, "STATUS", 19, muted, true);
-        canvas.text(1434, 260, none ? "Choose a game" : view.patch == Patch::none ? "Ready to patch"
-            : view.patch == Patch::outdated ? "Settings changed" : !view.jailbreak.goldhen ? "GoldHEN is not running"
-            : !view.jailbreak.plugin_loader ? "Turn on GoldHEN plugins" : "Ready to play", 27, text);
+        canvas.text(1434, 260, none ? "Choose a game" : !view.goldhen ? "GoldHEN is not running" : !view.loader_on ? "Plugins Loader is off"
+            : view.patch == Patch::none ? "Ready to patch"
+            : view.patch == Patch::outdated ? "Settings changed" : "Ready to play", 27, text);
         const bool play = view.focus == Item::play;
         if (play) canvas.box(1428, 312, 392, 96, 15, white);
         canvas.box(1433, 317, 382, 86, 10, play ? light_blue : blue);

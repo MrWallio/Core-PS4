@@ -1,7 +1,7 @@
 #pragma once
 // Stands in for the PS4 so the real app code can run on Windows. SIM_ROOT is a folder that plays the console's
 // storage. SIM_KEYS is the button script: U D L R X O press a button, [ and ] are L1 and R1, "." waits, "!" saves the screen.
-// SIM_GOLDHEN=0 and SIM_PLUGINS=0 mean GoldHEN, or its plugin loader, is not running.
+// SIM_GOLDHEN=0 means GoldHEN is not running. SIM_FIND is when the launch function can be found: before (raising permissions), after or never.
 // SIM_LAUNCH is the code the fake launch service returns. SIM_NET=0 makes the host unreachable.
 
 #define FAKE_PS4
@@ -72,7 +72,6 @@ inline int32_t fake_launch(const char* id, const char**, LncAppParam* p) {
 }
 inline int32_t fake_initialize() { return 0; }
 inline int sceKernelLoadStartModule(const char*, size_t, const void*, uint32_t, void*, void*) { return 7; }
-inline uint8_t fake_init_env[] = {0xFF, 0x25, 0, 0, 0, 0};  // As a running plugin loader leaves it
 // Web. SIM_WEB is a folder that plays the update page. Without it the PS4 is offline.
 enum OrbisSysModuleInternal : uint32_t { ORBIS_SYSMODULE_INTERNAL_NETCTL = 0x80000009, ORBIS_SYSMODULE_INTERNAL_HTTP = 0x8000000A, ORBIS_SYSMODULE_INTERNAL_SSL = 0x8000000B, ORBIS_SYSMODULE_INTERNAL_NET = 0x8000001C };
 inline uint32_t sceSysmoduleLoadModuleInternal(OrbisSysModuleInternal) { return 0; }
@@ -93,24 +92,14 @@ inline int sceKernelDlsym(int, const char* name, void** out) {
         {"sceHttpGetStatusCode", reinterpret_cast<void*>(fake_status)}, {"sceHttpReadData", reinterpret_cast<void*>(fake_read_data)},
         {"sceHttpDeleteRequest", reinterpret_cast<void*>(fake_done)}};
     for (const auto& entry : web) if (!std::strcmp(name, entry.name)) { *out = entry.function; return 0; }
-    if (!std::strcmp(name, "_init_env")) {
-        if (fake::setting("SIM_PLUGINS", "1") == "0") fake_init_env[0] = 0x55;
-        *out = fake_init_env;
-        return 0;
-    }
+    if (!std::strcmp(name, "sceLncUtilLaunchApp") && fake::setting("SIM_FIND", "before") != (fake::elevated ? "after" : "before")) return static_cast<int>(0x80020003);
     *out = !std::strcmp(name, "sceLncUtilLaunchApp") ? reinterpret_cast<void*>(fake_launch) : reinterpret_cast<void*>(fake_initialize);
     return 0;
 }
 
 // Jailbreak
 typedef uint32_t OrbisKernelModule;
-struct OrbisKernelModuleInfo { size_t size; char name[256]; struct { void* address; uint32_t size; int32_t prot; } segmentInfo[4]; uint32_t segmentCount; uint8_t fingerprint[20]; };
 inline int sceKernelGetModuleList(OrbisKernelModule* list, size_t, size_t* count) { list[0] = 1; list[1] = 2; *count = 2; return 0; }
-inline int sceKernelGetModuleInfo(OrbisKernelModule module, OrbisKernelModuleInfo* info) {
-    std::strcpy(info->name, module == 1 ? "eboot.bin" : "libc.prx");
-    info->segmentInfo[0].prot = 5;
-    return 0;
-}
 inline int _sigaction(int, const void*, void*) { return 0; }
 inline long system_call(long, long, void*) { return fake::setting("SIM_GOLDHEN", "1") == "1" ? 0 : -1; }
 

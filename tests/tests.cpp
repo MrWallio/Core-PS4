@@ -94,9 +94,9 @@ int main(int argc, char** argv) {
     for (const char* bad : {"", " ", ":5595", "1.2.3.4:", "1.2.3.4:0", "1.2.3.4:65536", "1.2.3.4:55x", "1.2.3.4:1:2", "http://1.2.3.4", "1.2.3:80", "1.2.3.999:80"})
         check(!read_address(bad, typed) && typed.address == "10.0.0.9", (std::string("Rejects typed '") + bad + "'").c_str());
 
-    std::string config = "[A]\r\nx = 1\r\n[PluginLoader]\r\nPluginLoader_Enabled = 0\r\nGame = 0\r\n";
-    check(set_plugin_loader(config, true) && config == "[A]\r\nx = 1\r\n[PluginLoader]\r\nPluginLoader_Enabled = 1\r\nGame = 0\r\n", "Plugin loader edit changes one byte");
-    std::string none = "[A]\r\n"; check(!set_plugin_loader(none, true), "Plugin loader setting missing is reported");
+    check(plugin_loader_on("[A]\r\nx = 1\r\n[PluginLoader]\r\nPluginLoader_Enabled = 1\r\nGame = 0\r\n") && plugin_loader_on("PluginLoader_Enabled=1"), "Plugin loader is seen as on");
+    for (const char* off : {"", "[A]\r\n", "PluginLoader_Enabled = 0\r\nGame = 1\r\n", "PluginLoader_Enabled = \r\n", "Other_PluginLoader_Enabled = 1\n"})
+        check(!plugin_loader_on(off), "Plugin loader is seen as off");
     const std::string line = std::string(afr_plugin) + "=";
     std::string p = "[CUSA07022]\r\n" + line + "false\r\n";
     set_redirector(p, "CUSA07022", true); check(p == "[CUSA07022]\r\n" + line + "true\r\n", "Redirector turns on in a real GoldHEN file");

@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string] $Output
 )
 $ErrorActionPreference = 'Stop'
-$version = '01.00'  # Shown as v1.00. Keep app_version in src/screen.h the same
+$version = '01.01'  # Shown as v1.01. Keep app_version in src/screen.h the same
 $id = 'CORE00001'
 $contentId = "IV0000-${id}_00-COREPS4COMP00001"
 $Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path

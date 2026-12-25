@@ -34,9 +34,11 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 
 ### Known problems
 
-- v1.00 has not been tested on a PS4 yet. It is meant to fix the stutter, the missing news and mode pictures, friends and chat, and `cheat` commands, and to block Fortnite's own update download.
+- **Do not use v1.00 or v02.01.** They stop Fortnite from starting ("The data is corrupted"). The game itself is fine: install v1.01 and open it once to repair this.
+- The PS4 may download Fortnite's update. Turn off application updates under Settings > System > Automatic Downloads.
+- Fixes for the stutter, missing news and mode pictures, friends and chat, and `cheat` commands have not been confirmed on a PS4 yet.
 - Some of Core's cheats need its PC client, so they will not fully work on PS4: `togglebloom`, `togglerecoil`, `copytargetpath`, `disguiseview`, `buildwith`, `infiniteammo`, and custom speeds.
-- Version numbers restarted at v1.00, which replaces v02.01 and older. The app will not offer it as an update: install it by hand. If the PS4 refuses, delete the old app first.
+- Coming from v02.01 or older, install the newest version by hand. The app will not offer it, because version numbers restarted at v1.00. If the PS4 refuses, delete the old app first.
 
 ## Contents
 
@@ -55,7 +57,6 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - Connects Fortnite to your backend: **Core**, **Lawin** or **Neonite**. Four hosts can be saved.
 - Skips the PlayStation sign-in, so you log in with your backend's email and password.
 - Unlocks the game console on 4.1 (F8 on a USB keyboard), including `cheat` commands.
-- Blocks Fortnite's own update download.
 - Gets game patch and app updates from this page.
 - Never edits the game's files. **Purge modifications** puts everything back.
 
@@ -97,10 +98,9 @@ Updates are signed, and the app refuses any that are not from us.
    them last, so it works without that version's own files. 4.1 gets `UserGame.ini` too, for the news.
 3. It saves the pak in GoldHEN's redirect folder (AFR) as if it were `/app0/engine/content/paks/coreps4_9_p.pak`.
    Fortnite searches that folder, and `_9_p` makes the pak win over the original files.
-4. It blocks game updates by recording version 99.99 for that title ID in the PS4's app list (`app.db`). Purge puts the real
-   version back. A copy of the list is kept in `/data/core-ps4` first.
-5. It turns on GoldHEN's plugin loader and AFR for that title ID, keeping `.core-backup` copies.
-6. It checks whether GoldHEN and its plugin loader are really running, and says what to turn on if not.
+4. It puts back the game's version in the PS4's app list (`app.db`) if v02.01 or v1.00 changed it.
+5. It turns on AFR for that title ID, keeping a `.core-backup` copy of `plugins.ini`.
+6. It checks that GoldHEN is running and that its Plugins Loader is on, and never changes that switch itself.
 
 </details>
 
@@ -114,7 +114,7 @@ Updates are signed, and the app refuses any that are not from us.
 | `src/pak.h` | Writes the pak file |
 | `src/patch.h` | Creates the changed game settings |
 | `src/games.h` | Finds Fortnite and its version, and lists the versions Core supports |
-| `src/updates.h` | Finds a game's version in the PS4's app list, to block updates |
+| `src/updates.h` | Finds a game's version in the PS4's app list, to undo v1.00's update block |
 | `src/updates_online.h`, `src/updater.h` | Reads signed updates from GitHub and downloads them |
 | `src/signature.h`, `src/update_key.h` | Checks that an update was signed by us |
 | `src/goldhen.h` | Edits GoldHEN's two settings files |
@@ -141,9 +141,11 @@ See the top of `Build.ps1`.
 ### Publishing an update
 
 1. For a new game patch, put the settings in `updates/settings.txt` and run `./Publish.ps1 -Pack <number>`.
-   For a new app, build it and run `./Publish.ps1 -Package <file> -Version <number>`, for example `-Version 1.01`.
+   For a new app, build it and run `./Publish.ps1 -Package <file> -Version <number>`, for example `-Version 1.02`.
 2. For a new app, describe the changes in `docs/releases/v<number>.md`.
 3. Commit and push. GitHub then adds a new app to Releases by itself (`.github/workflows/release.yml`).
+
+If a release turns out to be broken, start its notes file with `**Do not use`. GitHub then marks it as broken on Releases.
 
 `src/updates_online.h` describes the format. `Publish.ps1` needs the maintainers' private key, which is not in this repository.
 If you fork the project, run `./Publish.ps1 -NewKey` and change `updates_url`.

@@ -1,5 +1,5 @@
 #pragma once
-// Edits GoldHEN's two settings files. Only the value we need changes; everything else keeps its exact bytes.
+// Reads and edits GoldHEN's settings files. Only the value we need changes; everything else keeps its exact bytes.
 
 #include <string>
 
@@ -29,12 +29,11 @@ inline bool find_value(const std::string& text, const std::string& key, size_t f
     return false;
 }
 
-// Sets "PluginLoader_Enabled" in config.ini. Returns false if the setting is missing.
-inline bool set_plugin_loader(std::string& text, bool on) {
+// Reads the "Enable Plugins Loader" switch from config.ini. Core-PS4 never changes it: GoldHEN only reads the file when it
+// starts, so changing it here would make the file say something GoldHEN is not doing.
+inline bool plugin_loader_on(const std::string& config) {
     size_t start, length;
-    if (!find_value(text, "PluginLoader_Enabled", 0, text.size(), start, length)) return false;
-    text.replace(start, length, on ? "1" : "0");
-    return true;
+    return find_value(config, "PluginLoader_Enabled", 0, config.size(), start, length) && config.compare(start, length, "1") == 0;
 }
 
 // Turns the file redirector on or off for one title in plugins.ini, adding the lines if needed.

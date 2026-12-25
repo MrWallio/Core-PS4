@@ -1,6 +1,7 @@
 #pragma once
-// Stops the PS4 from updating a game. The PS4 downloads an update when Sony lists a newer version than the one in its app
-// list (app.db, an SQLite file), so we record version 99.99 there. The new text has the same length, so nothing moves.
+// Puts back the version of a game in the PS4's app list (app.db, an SQLite file). v02.01 and v1.00 recorded 99.99 there to
+// block updates, but the PS4 compares it with the game's own version at every start and reports corrupted data.
+// The new text has the same length, so nothing moves.
 
 #include <cstdint>
 #include <string>

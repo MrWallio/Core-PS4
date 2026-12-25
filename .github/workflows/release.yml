@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [updates/latest.txt, .github/workflows/release.yml]
+    paths: [updates/latest.txt, docs/releases/**, .github/workflows/release.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,6 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Mark broken releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for notes in docs/releases/v*.md; do
+            head -n 1 "$notes" | grep -q '^\*\*Do not use' || continue
+            tag=$(basename "$notes" .md)
+            gh release edit "$tag" --prerelease --title "Core-PS4 $tag (broken)" --notes-file "$notes"
+          done
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
