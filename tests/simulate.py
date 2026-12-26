@@ -153,9 +153,21 @@ check('LAUNCH' not in ps4.run(LAUNCH + '!', SIM_GOLDHEN='0'), 'Says so when Gold
 ps4 = Console('no-goldhen', [RETAIL]); shutil.rmtree(ps4.root / 'data/GoldHEN'); ps4.run(APPLY + '!')
 check(not (ps4.root / 'data/GoldHEN').exists(), 'Changes nothing if GoldHEN was never installed')
 ps4 = Console('extra', [RETAIL])
-ps4.run('[!R!RDR]![RRR]' + APPLY)  # Core > Lawin > Neonite, then Updates, which Right leaves alone, then three more steps
+ps4.run('[!R!RUR]![RRR]' + APPLY)  # Core > Lawin > Neonite, then Updates, which Right leaves alone, then three more steps
 check(b'backend=neonite' in ps4.get('data/core-ps4/settings.ini'), 'Extra settings are saved')
 check(b'ServerAddr="ws://192.168.1.2"\nServerPort=80' in ps4.pak('CUSA07022') and b'ChatWidget' in ps4.pak('CUSA07022'), 'Extra settings reach the patch')
+ps4 = Console('checkout', [RETAIL]); CHECKOUT = 'data/core-ps4/checkout.txt'
+ps4.run(APPLY); plain = ps4.pak('CUSA07022')
+check(ps4.get(CHECKOUT) is None and b'\nHangDuration=30' in plain, 'The checkout page is off until the player turns it on')
+ps4.run('[DX!]' + APPLY)
+check(ps4.get(CHECKOUT) == b'http://192.168.1.2:5595' and b'\nHangDuration=0' in ps4.pak('CUSA07022') and b'\nHangDuration=30' not in ps4.pak('CUSA07022'), 'Turned on, the plugin is told the address and the game may wait')
+ps4.run('[X]' + APPLY); check(ps4.get(CHECKOUT) is None and ps4.pak('CUSA07022').count(b'\nHangDuration=30') == 1, 'Lawin has no checkout page')
+ps4.run('[XX]' + APPLY); ps4.run('[DX]' + APPLY)
+check(ps4.get(CHECKOUT) is None and ps4.pak('CUSA07022') == plain, 'Turned off again, everything is as before')
+ps4.run('[DX]' + APPLY); ps4.run(RESTORE); check(ps4.get(CHECKOUT) is None, 'Purge removes the checkout address')
+ps4 = Console('admin', [RETAIL]); out = ps4.run('[[' + '!X' + 'XDX' + '......' + '!X!')
+check(out.count('PAGE http://192.168.1.2:5595/admin/console\n') == 2, 'The remote admin panel opens, ignores buttons meanwhile, and opens again')
+check('PAGE' not in ps4.run('[[X!', SIM_PAGE='0') and 'PAGE' not in ps4.run('[X' + '[X!'), 'No admin page without the PS4 window, or for another backend')
 old = Console('old-settings', [RETAIL]); old.run(APPLY); on = old.pak('CUSA07022')
 old.put('data/core-ps4/settings.ini', old.get('data/core-ps4/settings.ini').replace(b'selected=1', b'selected=1\nconsole=0\nskip_psn=0')); old.run(APPLY)
 check(b'skip_psn' not in on and old.pak('CUSA07022') == on, 'Options turned off in v1.03 are on again')

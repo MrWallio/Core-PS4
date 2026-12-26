@@ -1,4 +1,5 @@
 // Runs on Windows, from the project folder, compiled with -include tests/test_key.h. Usage: tests <assets> <lawin reference pak> <core reference pak> <output folder>
+#include "../src/browser.h"
 #include "../src/games.h"
 #include "../src/goldhen.h"
 #include "../src/settings.h"
@@ -62,6 +63,8 @@ int main(int argc, char** argv) {
     check(ps4_engine_ini("[XMPP]\nx=1\n[Other]\nbEnableWebsockets=false\n").empty(), "An unexpected settings file is refused");
     check(content_file(host).data.find("Prod=\"http://10.0.0.2:80/content/api/pages/fortnite-game\"") != std::string::npos, "News comes from the host");
     check(content_file(host, "CL-1").data.find("/fortnite-game?build=CL-1\"\n") != std::string::npos, "The news address names the game's version");
+    check(content_file(host, "CL-1", "pro").data.find("/fortnite-game?build=CL-1&console=pro\"\n") != std::string::npos, "The news address names a PS4 Pro");
+    check(content_file(host, "", "ps4").data.find("/fortnite-game?console=ps4\"\n") != std::string::npos, "The news address names the console alone");
     {
         const auto files = patched_files(game, host);
         check(std::any_of(files.begin(), files.end(), [](const PakFile& f) { return f.data.find("fortnite-game?build=CL-4052178\"") != std::string::npos; }), "4.1's news address says 4.1");
@@ -131,6 +134,51 @@ int main(int argc, char** argv) {
     for (const auto& edit : store_edits) check(game[edit.at] == edit.to, "Store value is changed");
     game = vanilla; ++game[store_edits[8].at]; writes = 0; const auto other = game;
     check(patch_store(read, write) == StorePatch::wrong_game && writes == 0 && game == other, "Any other version of the game is not touched");
+
+    const GameFunctions& f = game_functions;
+    game = vanilla;
+    for (const uint32_t at : {f.load, f.start_dialogs, f.first_user, f.initialize, f.terminate, f.open, f.update, f.close}) game[at] = 0xda3225ff;
+    game[buying_unused] = 0x7b38058a; game[buying_unused + 4] = 0xc084076b; game[buying_unused + 8] = 0x3a9d840f; game[buying_unused + 12] = 0x8b480000;
+    check(patch_checkout(read, write, 0x1122334455667788) == StorePatch::wrong_game, "No checkout page without the packs");
+    patch_store(read, write);
+    const auto packs = game;
+    writes = 0; allowed = 5; check(patch_checkout(read, write, 0x1122334455667788) == StorePatch::failed && game == packs, "A failed checkout patch is undone");
+    allowed = 100; check(patch_checkout(read, write, 0x1122334455667788) == StorePatch::applied, "Checkout patch applies");
+    std::string code;
+    for (int i = 0; i < 4; ++i) for (int b = 0; b < 4; ++b) code += static_cast<char>(game[buying_unused + i * 4] >> b * 8);
+    check(code == std::string("\xff\x25\0\0\0\0\x88\x77\x66\x55\x44\x33\x22\x11\x48\x8b", 16), "The jump holds the plugin's address, and the next instruction stays");
+    game = packs; ++game[f.open]; const auto moved = game;
+    check(patch_checkout(read, write, 1) == StorePatch::wrong_game && game == moved, "No checkout page if a function is not where it should be");
+    }
+    {
+    Checkout out;
+    const std::u16string id = u"core_vbucks_2800.0123456789abcdef0123456789abcdef.AZaz09_-";
+    const auto make = [&](const std::string& host, const std::u16string& pack) { return make_checkout(host.data(), host.size(), pack.c_str(), static_cast<int>(pack.size()) + 1, out); };
+    check(make("http://192.168.1.2:5595\n", id) && std::string(out.done) == "http://192.168.1.2:5595/purchase/done" &&
+          std::string(out.page) == "http://192.168.1.2:5595/purchase/console?offers=core_vbucks_2800.0123456789abcdef0123456789abcdef.AZaz09_-", "Checkout addresses");
+    for (const char* host : {"", "http://", "https://192.168.1.2:5595", "http://example.com:80", "http://192.168.1.2:5595/x?y", "http://192.168.100.100:55555555555555"})
+        check(!make(host, id), "No checkout page for a bad address");
+    for (const auto& pack : {std::u16string(), std::u16string(u"core_"), std::u16string(u"EP0000-CUSA07022_00"), id + u"&x=1", id + u" ", u"core_" + std::u16string(300, u'a')})
+        check(!make("http://192.168.1.2:5595", pack), "No checkout page for an unexpected store ID");
+    check(make_checkout("http://1.2.3.4:80", 17, nullptr, 9, out) == false, "No checkout page without a store ID");
+    check(make("http://255.255.255.255:65535", u"core_" + std::u16string(250, u'a')), "The longest addresses fit");
+    }
+    {
+    static int opened, ended, status, initialised;
+    opened = ended = status = initialised = 0;
+    WebPageService service;
+    service.load = [](uint16_t) { return 0; };
+    service.start_dialogs = [] { return -1; };
+    service.initialize = [] { return ++initialised == 1 ? static_cast<int>(0x80B80004) : 0; };
+    service.terminate = [] { ++ended; return 0; };
+    service.open = [](const void*) { ++opened; return 0; };
+    service.update = [] { return status; };
+    WebPage page;
+    check(!page.open(service, 1, "a") && !page.is_open(), "No page if a function is missing");
+    service.close = [] { status = 3; return 0; };
+    check(page.open(service, 1, "a", "b") && initialised == 2 && ended == 1, "A window left over from before is cleared");
+    status = 2; check(page.is_open() && !page.open(service, 1, "a") && opened == 1, "One page at a time");
+    page.close(); check(!page.is_open() && !page.is_open() && ended == 2, "Closing is noticed once");
     }
     const auto pick = [](std::vector<Game> games, const std::string& saved) {
         sort_games(games);

@@ -1,6 +1,7 @@
 #pragma once
 // Everything that touches the console: files, permissions, installing the patch, launching, and the connection test.
 
+#include "browser.h"
 #include "games.h"
 #include "goldhen.h"
 #include "settings.h"
@@ -10,11 +11,13 @@
 #include <atomic>
 #include <cerrno>
 #include <netinet/in.h>
+#include <orbis/Sysmodule.h>
 #include <orbis/SystemService.h>
 #include <orbis/UserService.h>
 #include <orbis/libkernel.h>
 #include <pthread.h>
 #include <sys/socket.h>
+#include <type_traits>
 #include <unistd.h>
 
 #include "libjbc.h"
@@ -194,8 +197,8 @@ inline bool plugin_loader_on() {
     return read_file(goldhen_config, config) && plugin_loader_on(config);
 }
 
-// "pak" holds our game files and "plugin" is coreps4.prx.
-inline Result apply_patch(const std::string& pak, const std::string& plugin, const std::string& id) {
+// "pak" holds our game files, "plugin" is coreps4.prx and "checkout" is the address of the checkout page's backend, or empty.
+inline Result apply_patch(const std::string& pak, const std::string& plugin, const std::string& id, const std::string& checkout) {
     if (pak.empty()) return {false, "The patch could not be built. Check the host address."};
     // A redirected copy of this folder would hide the game's own paks and stop it from starting.
     if (folder_exists((redirect_folder(id) + "/fortnitegame/content/paks").c_str()))
@@ -220,6 +223,8 @@ inline Result apply_patch(const std::string& pak, const std::string& plugin, con
         return {false, "Core-PS4's store plugin could not be saved."};
     // The PS4 only loads a plugin whose file is allowed to run, and new files are not. Done every time, to repair v1.02's.
     if (sceKernelChmod(store_plugin, 0777) != 0) return {false, "Core-PS4's store plugin could not be allowed to run."};
+    if (checkout.empty() ? file_exists(checkout_file) && sceKernelUnlink(checkout_file) != 0 : !write_file(checkout_file, checkout))
+        return {false, "The checkout page's setting could not be saved."};
     if (new_plugins != plugins && (!backup_once(goldhen_plugins, plugins) ||
         (afr_was_off && !write_file(redirector_marker(id).c_str(), "")) || !write_file(goldhen_plugins, new_plugins)))
         return {false, "GoldHEN's plugins.ini could not be updated."};
@@ -243,7 +248,10 @@ inline Result remove_patch(const std::string& id) {
         if (new_plugins != plugins && !write_file(goldhen_plugins, new_plugins))
             return {false, "The patch is gone, but plugins.ini could not be updated."};
         // Another patched game may still use our plugin.
-        if (new_plugins.find(store_plugin) == std::string::npos) sceKernelUnlink(store_plugin);
+        if (new_plugins.find(store_plugin) == std::string::npos) {
+            sceKernelUnlink(store_plugin);
+            sceKernelUnlink(checkout_file);
+        }
     }
     sceKernelUnlink(redirector_marker(id).c_str());
     return {true, "Modifications purged. This game is back to vanilla."};
@@ -295,7 +303,36 @@ inline std::string launch_game(const LaunchService& service, const std::string& 
     return message;
 }
 
+// The PS4's web page window for this app. Looked up by name, so the app still starts on a PS4 without it.
+inline WebPageService find_web_page() {
+    WebPageService service;
+    sceSysmoduleLoadModule(static_cast<decltype(ORBIS_SYSMODULE_IME_DIALOG)>(web_page_module));
+    std::vector<OrbisKernelModule> modules(256);
+    size_t count = 0;
+    if (sceKernelGetModuleList(modules.data(), modules.size(), &count) != 0) return service;
+    modules.resize(std::min(count, modules.size()));
+    const auto find = [&](const char* name, auto& function) {
+        for (const OrbisKernelModule module : modules) {
+            void* found = nullptr;
+            if (sceKernelDlsym(module, name, &found) != 0 || !found) continue;
+            function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(found);
+            return;
+        }
+    };
+    service.load = [](uint16_t) { return 0; };  // Done above
+    service.start_dialogs = [] { return 0; };   // The keyboard did this
+    find("sceWebBrowserDialogInitialize", service.initialize);
+    find("sceWebBrowserDialogTerminate", service.terminate);
+    find("sceWebBrowserDialogOpen", service.open);
+    find("sceWebBrowserDialogUpdateStatus", service.update);
+    find("sceWebBrowserDialogClose", service.close);
+    return service;
+}
+
 // Asks the host for Core-Backend's status page on a separate thread, so the menu keeps responding.
+// "pro" on a PS4 Pro ("Neo" is Sony's name for it), else "ps4".
+inline std::string console_kind() { return sceKernelHasNeoMode() == 1 ? "pro" : "ps4"; }
+
 class ConnectionTest {
 public:
     void start(const Host& host) {

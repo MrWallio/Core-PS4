@@ -47,4 +47,39 @@ StorePatch patch_store(Read read, Write write) {
     return StorePatch::failed;
 }
 
+// The checkout page. Buying now jumps over the PlayStation Store's code (the last line above). The first 14 bytes of that unused
+// code become a jump to our plugin, which shows the page and then continues where the shop's own purchase begins.
+constexpr uint32_t buying_at = 0x1b4c614, buying_unused = 0x1b4c61a, buying_continues = 0x1b4c72d;
+constexpr uint32_t buying_direct = 0x0113e990, buying_with_page = 0x0000e990;
+
+// The PS4's functions as Fortnite 4.1 calls them. Each of these is a jump, "ff 25".
+struct GameFunctions {
+    uint32_t load = 0x71b52c0, start_dialogs = 0x71b5810, first_user = 0x71b6060, initialize = 0x71b6e10, terminate = 0x71b6af0,
+             open = 0x71b72e0, update = 0x71b7090, close = 0x71b7260;
+};
+constexpr GameFunctions game_functions;
+
+// `target` is the plugin's code. Only for a game that patch_store has changed.
+template <typename Read, typename Write>
+StorePatch patch_checkout(Read read, Write write, uint64_t target) {
+    const GameFunctions& f = game_functions;
+    uint32_t now;
+    const uint32_t called[] = {f.load, f.start_dialogs, f.first_user, f.initialize, f.terminate, f.open, f.update, f.close};
+    for (const uint32_t at : called)
+        if (!read(at, now) || (now & 0xffff) != 0x25ff) return StorePatch::wrong_game;
+    const StoreEdit edits[] = {
+        {buying_unused, 0x7b38058a, 0x000025ff},                                          // jmp [the next 8 bytes]
+        {buying_unused + 4, 0xc084076b, static_cast<uint32_t>(target) << 16},
+        {buying_unused + 8, 0x3a9d840f, static_cast<uint32_t>(target >> 16)},
+        {buying_unused + 12, 0x8b480000, 0x8b480000u | static_cast<uint32_t>(target >> 48)},  // The upper half stays
+        {buying_at, buying_direct, buying_with_page},                                     // Last, so the jump is complete before it is used
+    };
+    for (const auto& edit : edits) if (!read(edit.at, now) || now != edit.from) return StorePatch::wrong_game;
+    bool ok = true;
+    for (const auto& edit : edits) ok = ok && write(edit.at, edit.to) && read(edit.at, now) && now == edit.to;
+    if (ok) return StorePatch::applied;
+    for (int i = 4; i >= 0; --i) write(edits[i].at, edits[i].from);
+    return StorePatch::failed;
+}
+
 }  // namespace core

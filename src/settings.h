@@ -14,11 +14,13 @@ struct Settings {
     std::vector<Host> hosts{{"Host 1", "192.168.1.2"}, {"Host 2", "192.168.1.3"},
                             {"Host 3", "192.168.1.4"}, {"Host 4", "192.168.1.5"}};
     size_t selected = 0;
+    bool checkout = false;  // Show the backend's checkout page when buying V-Bucks
     std::string title;  // Game picked by the player. Empty means find Fortnite automatically
 };
 
 inline std::string write_settings(const Settings& settings) {
-    std::string out = "[CorePS4]\ntitle=" + settings.title + "\nselected=" + std::to_string(settings.selected + 1) + "\n";
+    std::string out = "[CorePS4]\ntitle=" + settings.title + "\nselected=" + std::to_string(settings.selected + 1) +
+                      "\ncheckout=" + (settings.checkout ? "1" : "0") + "\n";
     for (const auto& host : settings.hosts) {
         out += "\n[Host]\nname=" + host.name + "\naddress=" + host.address + "\nport=" + std::to_string(host.port) +
                "\nbackend=" + backend_keys[static_cast<int>(host.backend)] + "\n";
@@ -60,6 +62,8 @@ inline bool read_settings(const std::string& text, Settings& settings) {
                 read.title = value;
             } else if (key == "selected") {
                 if (!number(value, selected)) return false;
+            } else if (key == "checkout") {
+                read.checkout = value == "1";
             }  // Up to v1.03 there were also "console" and "skip_psn". Both are always on now
             continue;
         }

@@ -52,6 +52,7 @@ inline int sceKernelOpen(const char* p, int, int) {
     for (const auto& entry : std::filesystem::directory_iterator(fake::path(p))) open_folder.push_back(entry.path().filename().string());
     return 3;
 }
+inline int sceKernelHasNeoMode() { return fake::setting("SIM_PRO", "0") == "1"; }
 inline int sceKernelClose(int) { return 0; }
 inline int sceKernelGetdents(int, char* out, int size) {  // Same layout as the console, a few entries per call
     int used = 0;
@@ -104,8 +105,24 @@ inline int fake_add(OrbisBgftDownloadParamEx* p, int* task) {
 }
 inline int fake_begin(int task) { std::printf("START %d\n", task); return 0; }
 
+// Web page window. It stays open for a few frames. SIM_PAGE=0 makes it unavailable.
+inline int fake_page_frames = 0;
+inline int fake_page_open(const void* options) {
+    const char* at = static_cast<const char*>(options);
+    const char* address;
+    uint32_t magic;
+    std::memcpy(&address, at + 0x40, sizeof(address));
+    std::memcpy(&magic, at + 0x2c, sizeof(magic));
+    std::printf("PAGE %s%s\n", address, magic - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(at)) == 0xC0D1A109u ? "" : " with a bad mark");
+    fake_page_frames = 9;
+    return 0;
+}
+inline int fake_page_update() { return --fake_page_frames > 0 ? 2 : 3; }
+
 inline int sceKernelDlsym(int, const char* name, void** out) {
+    if (!std::strncmp(name, "sceWebBrowserDialog", 19) && fake::setting("SIM_PAGE", "1") == "0") return static_cast<int>(0x80020003);
     const struct { const char* name; void* function; } web[] = {
+        {"sceWebBrowserDialogOpen", reinterpret_cast<void*>(fake_page_open)}, {"sceWebBrowserDialogUpdateStatus", reinterpret_cast<void*>(fake_page_update)},
         {"sceHttpCreateRequestWithURL", reinterpret_cast<void*>(fake_request)}, {"sceHttpSendRequest", reinterpret_cast<void*>(fake_send)},
         {"sceHttpGetStatusCode", reinterpret_cast<void*>(fake_status)}, {"sceHttpReadData", reinterpret_cast<void*>(fake_read_data)},
         {"sceBgftServiceIntDownloadRegisterTaskByStorageEx", reinterpret_cast<void*>(fake_add)}, {"sceBgftServiceIntDownloadStartTask", reinterpret_cast<void*>(fake_begin)},

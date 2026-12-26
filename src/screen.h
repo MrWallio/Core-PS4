@@ -9,10 +9,10 @@
 
 namespace core {
 
-constexpr const char* app_version = "01.04";   // The PS4 wants two digits. Players see v1.02
+constexpr const char* app_version = "01.05";   // The PS4 wants two digits. Players see v1.02
 constexpr int logo_size = 72, games_per_page = 8, hosts_per_page = 8;
 
-enum class Item { game, host, address, play, test, apply, purge, backend, updates, hosts };
+enum class Item { game, host, address, play, test, apply, purge, backend, checkout, updates, hosts, admin };
 enum class Patch { none, current, outdated };
 
 struct View {
@@ -20,7 +20,7 @@ struct View {
     Game game;
     Host host;
     Patch patch = Patch::none;
-    bool goldhen = false, loader_on = false;
+    bool goldhen = false, loader_on = false, checkout = false;
     std::string updates, updates_button;
     std::vector<std::string> activity;  // Newest last
     std::string edit;                   // Address being edited digit by digit, or empty
@@ -30,7 +30,8 @@ struct View {
     const std::vector<Host>* hosts = nullptr;
     size_t selected = 0, host_pick = 0;       // One past the last host is "Add a host"
     bool on_hosts() const { return focus == Item::hosts; }
-    bool extra() const { return focus >= Item::backend && !on_hosts(); }
+    bool on_admin() const { return focus == Item::admin; }
+    bool extra() const { return focus >= Item::backend && focus < Item::hosts; }
 };
 
 namespace theme {
@@ -58,14 +59,18 @@ public:
         draw_sidebar(view);
         if (view.list) draw_games(view);
         else if (view.on_hosts()) draw_hosts(view);
+        else if (view.on_admin()) draw_admin(view);
         else if (view.extra()) draw_extra(view);
         else draw_home(view);
         canvas.text(left, 1036, view.list ? "Up / Down  Move     Left / Right  Page     X  Choose     Circle  Back"
-            : view.on_hosts() ? "X  Use     Square  Rename     Triangle  Address     Options  Delete     L1 / R1  Switch page"
+            : view.on_admin() ? "X  Open    Left / Right  Change host    L1 / R1  Page"
+            : view.on_hosts() ? "X  Use    Square  Rename    Triangle  Address    Options  Delete    L1 / R1  Page"
             : !view.edit.empty() ? "Left / Right  Digit     Up / Down  Change     X  Save     Circle  Cancel"
-            : "D-pad  Move     X  Select     L1 / R1  Switch page", 22, theme::muted);
-        const std::string credit = "Made by MrWallio";
-        canvas.text(right - canvas.width(credit, 22), 1036, credit, 22, theme::muted);
+            : "D-pad  Move    X  Select    L1 / R1  Page", 22, theme::muted);
+        const std::string credit = "Made by MrWallio", link = "https://github.com/MrWallio/Core-PS4";
+        const int link_x = right - canvas.width(link, 22);
+        canvas.text(link_x, 1036, link, 22, theme::light_blue);
+        canvas.text(link_x - 24 - canvas.width(credit, 22), 1036, credit, 22, theme::muted);
     }
 
 private:
@@ -90,10 +95,10 @@ private:
         canvas.picture(40, 44, logo_size, 18, logo);
         canvas.text(130, 80, "CORE", 36, text, true);
         canvas.text(130, 110, "PS4", 22, subtle);
-        const char* pages[] = {"Home", "Hosts", "Extra settings"};
-        for (int i = 0; i < 3; ++i) {
+        const char* pages[] = {"Home", "Hosts", "Remote admin panel", "Extra settings"};
+        for (int i = 0; i < 4; ++i) {
             const int top = 172 + i * 70;
-            const bool active = i == (view.on_hosts() ? 1 : view.extra() ? 2 : 0);
+            const bool active = i == (view.on_hosts() ? 1 : view.on_admin() ? 2 : view.extra() ? 3 : 0);
             if (active) {
                 canvas.box(24, top, 330, 60, 10, field);
                 canvas.box(24, top + 16, 5, 28, 2, blue);
@@ -176,15 +181,16 @@ private:
         using namespace theme;
         draw_heading("Extra settings");
         const char* rows[][2] = {{"Backend type", "The server software running on your host"},
+                                 {"V-Bucks checkout page", "Buy packs on a web page inside Fortnite 4.1, as on PC. Experimental, needs an up to date Core"},
                                  {"Updates", view.updates.c_str()}};
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < 3; ++i) {
             const int top = 140 + i * 135;
             control(left, top, full, 120, 17, card, static_cast<int>(view.focus) == static_cast<int>(Item::backend) + i);
             canvas.text(left + 32, top + 54, rows[i][0], 29, text);
             canvas.text(left + 32, top + 92, rows[i][1], 22, muted);
-            if (i == 1) {
+            if (i > 0) {
                 canvas.card(right - 256, top + 28, 220, 68, 12, field, line);
-                centred(right - 146, top + 71, view.updates_button, 25, text);
+                centred(right - 146, top + 71, i == 1 ? view.checkout ? "On" : "Off" : view.updates_button, 25, text);
                 continue;
             }
             canvas.card(right - 520, top + 28, 484, 68, 12, page, line);
@@ -195,6 +201,22 @@ private:
                 centred(x + 78, top + 71, backend_names[b], 25, selected ? white : muted);
             }
         }
+        draw_activity(view);
+    }
+
+    void draw_admin(const View& view) {
+        using namespace theme;
+        draw_heading("Remote admin panel");
+        control(left, 140, full, 120, 17, card, true);
+        canvas.text(left + 32, 194, canvas.fit(view.host.name, 29, 900), 29, text);
+        canvas.text(left + 32, 232, view.host.address + ":" + std::to_string(view.host.port), 22, muted);
+        canvas.box(right - 256, 168, 220, 64, 12, blue);
+        centred(right - 146, 210, "Open", 25, white, true);
+        const char* lines[] = {"Help run a Core host from your PS4: players, matches, bots, the item shop, islands and logs.",
+                               "The host sets a password and turns it on in Core Launcher: Settings, Backend, Remote admin panel.",
+                               "What you may change depends on the role the host picked. Files and servers always stay with the host."};
+        canvas.card(left, 290, full, 196, 17, card, line);
+        for (int i = 0; i < 3; ++i) canvas.text(left + 32, 344 + i * 52, lines[i], 24, muted);
         draw_activity(view);
     }
 

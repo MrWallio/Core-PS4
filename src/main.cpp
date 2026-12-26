@@ -38,7 +38,7 @@ Item move(Item from, bool up, bool down, bool left, bool right) {
         const int start = static_cast<int>(first);
         return static_cast<Item>(start + (item - start + (backwards ? count - 1 : 1)) % count);
     };
-    if (from >= Item::backend) return up || down ? cycle(Item::backend, 2, up) : from;
+    if (from >= Item::backend) return up || down ? cycle(Item::backend, 3, up) : from;
     const bool top_row = from <= Item::play;
     if (left || right) return top_row ? cycle(Item::game, 4, left) : cycle(Item::test, 3, left);
     if (!up && !down) return from;
@@ -72,6 +72,9 @@ int main() {
 
     Keyboard keyboard;
     keyboard.load();
+    const WebPageService web_pages = find_web_page();
+    WebPage page;
+    std::string page_address;
     LaunchService launch_service;
     launch_service.find();
     const bool permitted = raise_permissions();
@@ -130,9 +133,15 @@ int main() {
         const Host& target = settings.hosts[settings.selected];
         const bool is_41 = chosen >= 0 && games[chosen].is_tested();
         std::vector<PakFile> files;
-        if (files_ready) files = is_41 ? patched_files(game_files, target) : any_version_files(target);
+        if (files_ready) files = is_41 ? patched_files(game_files, target, settings.checkout, console_kind()) : any_version_files(target, console_kind());
         add_settings(files, update, chosen < 0 ? "" : games[chosen].fortnite, target);
         return build_pak(files);
+    };
+
+    const auto apply = [&] {
+        const Host& target = settings.hosts[settings.selected];
+        const std::string backend = "http://" + target.address + ":" + std::to_string(target.port);
+        return apply_patch(wanted, plugin, games[chosen].id, games[chosen].is_tested() && uses_checkout(target, settings.checkout) ? backend : "");
     };
 
     int until_check = 0;  // Frames
@@ -159,7 +168,8 @@ int main() {
         }
         std::string typed;
         const Keyboard::State keys = keyboard.update(typed);
-        if (keys != Keyboard::State::closed) pressed = 0;  // These button presses belong to the keyboard
+        const bool on_page = page.is_open();
+        if (keys != Keyboard::State::closed || on_page) pressed = 0;  // These button presses belong to the keyboard or web page
         if (keys == Keyboard::State::accepted) {
             Host& edited = settings.hosts[typing_host];
             changed = typing_name ? rename_host(typed, edited) : read_address(typed, edited);
@@ -212,9 +222,9 @@ int main() {
                 message = "Each address part must be 0 to 255, and the port 1 to 65535.";
             }
         } else if (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1)) {
-            constexpr Item pages[] = {Item::host, Item::hosts, Item::backend};
-            const int page = view.on_hosts() ? 1 : view.extra() ? 2 : 0;
-            view.focus = pages[(page + (pressed & ORBIS_PAD_BUTTON_R1 ? 1 : 2)) % 3];
+            constexpr Item pages[] = {Item::host, Item::hosts, Item::admin, Item::backend};
+            const int page = view.on_hosts() ? 1 : view.on_admin() ? 2 : view.extra() ? 3 : 0;
+            view.focus = pages[(page + (pressed & ORBIS_PAD_BUTTON_R1 ? 1 : 3)) % 4];
             view.host_pick = settings.selected;
         } else if (view.on_hosts()) {
             size_t& pick = view.host_pick;
@@ -270,6 +280,26 @@ int main() {
                 if (newer) updater.download(update);
                 else updater.check();
             }
+        } else if (view.focus == Item::checkout && (left || right || confirm)) {
+            settings.checkout = !settings.checkout;
+            changed = true;
+            message = !settings.checkout ? "Checkout page off. Apply or press Play to use it."
+                    : host.backend == Backend::core ? "Checkout page on. Apply or press Play to use it." : "Only Core has a checkout page. This host uses another backend.";
+        } else if (view.on_admin()) {
+            if (left || right) {
+                const size_t count = settings.hosts.size();
+                settings.selected = (settings.selected + (left ? count - 1 : 1)) % count;
+                changed = true;
+            }
+            if (confirm) page_address = "http://" + host.address + ":" + std::to_string(host.port) + "/admin/console";
+            if (!confirm) {
+                // Only X opens it
+            } else if (host.backend != Backend::core) {
+                message = "Only Core has this admin panel.";
+            } else {
+                message = page.open(web_pages, user, page_address.c_str()) ? "Admin panel opened. Close its window to come back."
+                    : "The PS4's web page window could not be opened. Use the PS4's browser: " + page_address;
+            }
         } else if (view.extra() && (left || right || confirm)) {
             host.backend = static_cast<Backend>((static_cast<int>(host.backend) + (left ? 2 : 1)) % 3);
             changed = true;
@@ -304,7 +334,7 @@ int main() {
             confirm_version = true;
         } else {  // Apply or Play
             const std::string& id = games[chosen].id;
-            const Result result = apply_patch(wanted, plugin, id);
+            const Result result = apply();
             message = result.message;
             read_installed();
             if (result.ok && !goldhen) message = "Applied, but GoldHEN is not running. Load it, then open Fortnite.";
@@ -333,7 +363,7 @@ int main() {
                     const bool ours = !installed.empty() && installed == wanted;
                     wanted = build();
                     message = "Game patch update " + std::to_string(update.pack) + " is ready. Apply or press Play to use it.";
-                    if (ours && installed != wanted && apply_patch(wanted, plugin, games[chosen].id).ok) {
+                    if (ours && installed != wanted && apply().ok) {
                         read_installed();
                         message = "Game patch update " + std::to_string(update.pack) + " was installed over the old one.";
                     }
@@ -362,6 +392,7 @@ int main() {
                 view.patch = installed.empty() ? Patch::none : installed == wanted ? Patch::current : Patch::outdated;
                 view.goldhen = goldhen;
                 view.loader_on = loader_on;
+                view.checkout = settings.checkout;
                 const bool newer = update.app > app_version;
                 view.updates = newer ? "Core-PS4 " + shown_version(update.app) + " is available" : "App " + shown_version(app_version) + ", game patch update " + std::to_string(update.pack);
                 view.updates_button = percent >= 0 ? std::to_string(percent) + "%" : newer ? saved_package ? "Try again" : "Update" : "Check now";

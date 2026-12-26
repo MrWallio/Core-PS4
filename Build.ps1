@@ -8,7 +8,7 @@ param(
     [string] $Base  # A folder with every released full package, such as full. Without it, only the full package is built
 )
 $ErrorActionPreference = 'Stop'
-$version = '01.04'  # Shown as v1.04. Keep app_version in src/screen.h the same
+$version = '01.05'  # Shown as v1.04. Keep app_version in src/screen.h the same
 $baseVersion = '01.02'  # The same in every package, so an update matches the app it is installed over
 $id = 'CORE00001'
 $contentId = "IV0000-${id}_00-COREPS4COMP00001"

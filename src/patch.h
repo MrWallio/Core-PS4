@@ -101,9 +101,13 @@ constexpr const char* stutter_fix = "[SystemSettings]\nr.PS4EventBasedFrameEnd=0
 // News and game mode pictures come from an address of their own. No version ships a UserGame.ini either.
 // The PS4 does not say which version of the game is asking for them, so the address says it. Without it, Core-Backend
 // answers with a page for no particular version, which 4.1 shows as blank news and has no pictures.
-inline PakFile content_file(const Host& host, const std::string& build = "") {
+// The game calls a PS4 Pro just "PS4", so the address also says which it is ("pro" or "ps4") for the host's player list.
+inline PakFile content_file(const Host& host, const std::string& build = "", const std::string& console = "") {
+    std::string query;
+    if (!build.empty()) query = "?build=" + build;
+    if (!console.empty()) query += (query.empty() ? "?console=" : "&console=") + console;
     return {"FortniteGame/Config/UserGame.ini", "; Core-PS4\n[EpicContentService]\nProd=\"http://" + host.address + ":" +
-            std::to_string(host.port) + "/content/api/pages/fortnite-game" + (build.empty() ? "" : "?build=" + build) + "\"\n!ProdAltDomains=ClearArray\n"};
+            std::to_string(host.port) + "/content/api/pages/fortnite-game" + query + "\"\n!ProdAltDomains=ClearArray\n"};
 }
 
 // Makes the game write what it does with the news page to its log, which players can send with a bug report.
@@ -118,9 +122,9 @@ inline std::string user_engine_ini(const Host& host) {
     return out + "\n[OnlineSubsystemPS4]\nbEnabled=false\n";  // Skips the PlayStation sign-in
 }
 
-inline std::vector<PakFile> any_version_files(const Host& host) {
+inline std::vector<PakFile> any_version_files(const Host& host, const std::string& console = "") {
     if (!valid_host(host)) return {};
-    return {{"FortniteGame/Config/UserEngine.ini", user_engine_ini(host)}, content_file(host)};
+    return {{"FortniteGame/Config/UserEngine.ini", user_engine_ini(host)}, content_file(host, "", console)};
 }
 
 // Changes one setting inside a section. Returns false if it is not there.
@@ -142,17 +146,22 @@ inline std::string ps4_engine_ini(std::string text) {
     return text + "\n\n" + stutter_fix + news_log;
 }
 
-inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& host) {
-    const std::string ps4_engine = ps4_engine_ini(game.ps4_engine);
+// The checkout page is only on Core's own backend.
+inline bool uses_checkout(const Host& host, bool wanted) { return wanted && host.backend == Backend::core; }
+
+inline std::vector<PakFile> patched_files(const GameFiles& game, const Host& host, bool checkout = false, const std::string& console = "") {
+    std::string ps4_engine = ps4_engine_ini(game.ps4_engine);
     if (!valid_host(host) || game.engine.empty() || ps4_engine.empty() || game.input.empty() || game.widget_asset.empty() ||
         game.widget_exp.empty() || game.player_asset.empty() || game.player_exp.empty()) return {};
+    // Fortnite waits while the checkout page is open, and crashes on purpose if it has hung for 30 seconds. 0 turns that off.
+    if (uses_checkout(host, checkout) && !change_setting(ps4_engine, "[Core.System]", "\nHangDuration=30", "\nHangDuration=0")) return {};
     return {
         {"FortniteGame/Config/DefaultEngine.ini", engine_ini(game.engine, host)},
         {"FortniteGame/Config/DefaultInput.ini", game.input +
             "\r\n\r\n; PS4 console test: opening key; console object is created by the widget patch.\r\n"
             "[/Script/Engine.InputSettings]\r\n+ConsoleKeys=F8\r\n"},
         {"FortniteGame/Config/PS4/PS4Engine.ini", ps4_engine},
-        content_file(host, "CL-4052178"),
+        content_file(host, "CL-4052178", console),
         {"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uasset", game.widget_asset},
         {"FortniteGame/Content/UI/Frontend/BottomBar/ChatWidget.uexp", game.widget_exp},
         {"FortniteGame/Content/Athena/Athena_PlayerController.uasset", game.player_asset},
