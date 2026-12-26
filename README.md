@@ -29,7 +29,7 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 | In development 🚧 | 4.1 |
 | Untested | Every other version |
 
-- **In development** means work on the version has started, but it is not fully working yet. On 4.1, a PS4 Pro has played full matches without stutter with v1.01, and friends, chat, parties, replays, leaderboards and `cheat` commands work. With v1.02, **Play** starts Fortnite. With v1.03, V-Bucks packs show in the store and can be bought for free.
+- **In development** means work on the version has started, but it is not fully working yet. On 4.1, a PS4 Pro has played full matches without stutter with v1.01, and friends, chat, parties, replays, leaderboards and `cheat` commands work. With v1.02, **Play** starts Fortnite. With v1.03, V-Bucks packs show in the store and can be bought for free. It works with repackaged copies (fpkg) as well as retail ones, and a PS4 and a PC have joined the same party and played the same match.
 - **Untested** means the app can patch the version, but nobody has tried it.
 
 ### Known problems
