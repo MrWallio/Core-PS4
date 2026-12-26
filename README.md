@@ -39,7 +39,9 @@ This repository does NOT include Fortnite, a backend or a gameserver. Those are 
 - Fortnite crashed once on the loading screen after sign-in with v1.02, and worked on the next try. The cause is not known yet. If it keeps happening, choose **Purge modifications** in the app.
 - The PS4 itself crashed once while Core-PS4 was closing to start Fortnite, and worked after a restart. The cause is not known yet.
 - If you cancel when the PS4 asks to close Core-PS4, v1.02 says the launch failed. Nothing is wrong: press **Play** again.
-- The lobby news is blank and game modes show a default picture if Core-Backend is older than `main-d4624bf`. Update it, and use v1.03 or newer. The two together have not been tried on a PS4 yet.
+- The lobby news is blank and game modes show a default picture if Core-Backend is older than `main-d4624bf`. Update it, and use v1.03 or newer: both then show correctly on PS4 (tested with 4.1).
+- On 4.1, building can seem to pause while you hold the button. That is the game's own setting that changes material automatically, not Core-PS4. Turn it off in the game's settings if it bothers you.
+- On 4.1, a supply drop balloon can show the wrong health number while its health bar is right. The game itself writes that number, so this looks like a Fortnite bug, not a Core-PS4 one.
 - On the PS4's on-screen keyboard, Circle confirms and X goes back in v1.03. v1.04 fixes this.
 - Do not use `Core-PS4-v1.03-update.pkg`. The PS4 refuses it. Delete the old app and install `Core-PS4-v1.03.pkg` instead.
 - If limited-time modes such as Infinity Gauntlet are missing, update Core-Backend.
